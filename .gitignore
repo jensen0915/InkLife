@@ -1,0 +1,14 @@
+photos/
+backups/
+.env*
+*.local
+*.log
+*.tar
+*.zip
+*.sqlite*
+*.pem
+*.key
+.ssh/
+node_modules/
+.DS_Store
+Thumbs.db
