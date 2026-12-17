@@ -23,7 +23,12 @@ const server=http.createServer(async(req,res)=>{
  const m=url.match(/^\/api\/lunar\/(\d{4})\/(\d{1,2})$/);
  if(m&&+m[2]>=1&&+m[2]<=12)return send(JSON.stringify(Array.from({length:31},(_,i)=>lunar.format(new Date(+m[1],m[2]-1,i+1,12)))));
  const k=url.slice(5);
- if(url==='/api/news'||url==='/api/weather'){
+ if(url.startsWith('/api/city/') && req.method==='POST' && req.headers['x-inklife']==='city'){
+   if(!pages.weather.choose(decodeURIComponent(url.slice(10)))){res.writeHead(400);return res.end()}
+   return send('{}');
+ }
+ if(url==='/api/weather')return send(JSON.stringify(await pages.weather.data()));
+ if(url==='/api/news'){
  pending[k] ||= pages[k].data().finally(()=>delete pending[k]);
  return send(JSON.stringify(await pending[k]));
  }

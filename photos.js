@@ -2,14 +2,15 @@
 
 exports.client = function (root) {
   root.innerHTML = '<h2 style="margin:0 0 .45em">電子相框</h2>' +
-    '<canvas width="480" height="600" role="img" style="display:block;width:100%;height:auto;max-height:63vh;object-fit:contain;border:1px solid"></canvas>' +
-    '<p role="status" style="margin:.55em 0"></p>' +
-    '<div><button type="button">上一張</button> <button type="button">下一張</button> ' +
+    '<canvas width="480" height="600" role="img" style="display:block;margin:.3em auto 0;border:1px solid"></canvas>' +
+    '<p role="status" style="margin:.32em 0;min-height:1.2em"></p>' +
+    '<div style="white-space:nowrap"><button type="button">上一張</button> <button type="button">下一張</button> ' +
     '<label>輪播 <select style="font:inherit"><option value="0">關閉</option><option value="30">30 秒</option>' +
     '<option value="60">1 分鐘</option><option value="300">5 分鐘</option></select></label></div>';
 
   var canvas = root.getElementsByTagName('canvas')[0];
   var status = root.getElementsByTagName('p')[0];
+  var controls = root.getElementsByTagName('div')[0];
   var buttons = root.getElementsByTagName('button');
   var choice = root.getElementsByTagName('select')[0];
   var ctx = canvas.getContext('2d');
@@ -109,8 +110,19 @@ exports.client = function (root) {
     return active && !document.hidden && root.offsetWidth > 0;
   }
 
+  function fitCanvas() {
+    if (!visible()) return;
+    var viewport = window.innerHeight || document.documentElement.clientHeight;
+    var top = canvas.getBoundingClientRect().top;
+    var remaining = viewport - top - controls.offsetHeight - status.offsetHeight * 2.4;
+    var displayWidth = Math.floor(Math.max(1, Math.min(root.offsetWidth, remaining * width / height)));
+    canvas.style.width = displayWidth + 'px';
+    canvas.style.height = Math.floor(displayWidth * height / width) + 'px';
+  }
+
   function show() {
     if (!visible()) return;
+    fitCanvas();
     var id = ++revision;
     if (!photos.length) {
       landscape(index);
@@ -156,6 +168,7 @@ exports.client = function (root) {
   buttons[0].onclick = function () { move(-1); };
   buttons[1].onclick = function () { move(1); };
   choice.onchange = schedule;
+  window.addEventListener('resize', fitCanvas);
   document.addEventListener('visibilitychange', function () {
     if (visible()) show();
     schedule();

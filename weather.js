@@ -11,12 +11,36 @@ const lat = rawLat === undefined ? 25.033 : Number(rawLat);
 const lon = rawLon === undefined ? 121.5654 : Number(rawLon);
 const city = (process.env.INK_CITY || '').trim() || (rawLat !== undefined || rawLon !== undefined ? '指定地點' : '臺北市');
 const cacheDirectory = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'InkLife');
-const cacheFile = path.join(cacheDirectory, 'weather.json');
-const key = lat + ',' + lon;
-let lastSuccess;
-let pending;
-
-async function fetchForecast() {
+const sync = require('node:fs');
+const pref = path.join(cacheDirectory, 'city.txt');
+// Approximate city centres or county seats, not county-wide averages.
+const places = {
+ '基隆市':[25.13,121.74],'臺北市':[25.033,121.5654],'新北市':[25.01,121.46],'桃園市':[24.99,121.30],
+ '新竹市':[24.81,120.97],'新竹縣':[24.84,121.01],'苗栗縣':[24.56,120.82],'臺中市':[24.15,120.67],
+ '彰化縣':[24.08,120.54],'南投縣':[23.91,120.69],'雲林縣':[23.71,120.54],'嘉義市':[23.48,120.45],
+ '嘉義縣':[23.46,120.29],'臺南市':[22.99083,120.21333],'高雄市':[22.63,120.30],'屏東縣':[22.67,120.49],
+ '宜蘭縣':[24.75,121.75],'花蓮縣':[23.99,121.61],'臺東縣':[22.76,121.15],'澎湖縣':[23.57,119.57],
+ '金門縣':[24.43,118.32],'連江縣':[26.16,119.95]
+};
+places[city]=[lat,lon];
+let selected=city;
+if(sync.existsSync(pref)){
+ const saved=sync.readFileSync(pref,'utf8').trim();
+ if(Object.hasOwn(places,saved))selected=saved;
+}
+exports.choose=function(name){
+ if(!Object.hasOwn(places,name))return false;
+ sync.mkdirSync(cacheDirectory,{recursive:true});
+ sync.writeFileSync(pref+'.tmp',name);
+ sync.renameSync(pref+'.tmp',pref);
+ selected=name;
+ return true;
+};
+const jobs=new Map();
+async function fetchForecast(city) {
+  const [lat,lon]=places[city],key=lat+','+lon;
+  const cacheFile=path.join(cacheDirectory,'weather-'+key+'.json');
+  let lastSuccess;
   if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
     return { city, error: '天氣座標設定無效。' };
   }
@@ -75,8 +99,9 @@ async function fetchForecast() {
 }
 
 exports.data = function () {
-  if (!pending) pending = fetchForecast().finally(() => { pending = null; });
-  return pending;
+  const name=selected;
+  if(!jobs.has(name))jobs.set(name,fetchForecast(name).finally(()=>jobs.delete(name)));
+  return jobs.get(name).then(data=>({...data,places:Object.keys(places)}));
 };
 
 exports.client = function (root) {
@@ -88,14 +113,31 @@ exports.client = function (root) {
     parent.appendChild(node);
     return node;
   }
-  var heading = add(root, 'div', '', 'overflow:hidden;border-bottom:2px solid;padding-bottom:1vh');
-  var button = add(heading, 'button', '更新', 'float:right');
+  var heading = add(root, 'div', '', 'overflow:hidden;border-bottom:1px solid;padding-bottom:.18em');
+  var button = add(heading, 'button', '更新', 'float:right;padding:.18em .7em;min-height:0');
   button.type = 'button';
-  var title = add(heading, 'h2', '天氣', 'margin:0;font-size:1.5em;line-height:1.6');
-  var status = add(root, 'p', '', 'min-height:1.5em;margin:1vh 0');
+  var title=add(heading,'select','','font:inherit;font-weight:bold;padding:.15em;background:white;color:black;border:1px solid');
+  title.setAttribute('aria-label','選擇天氣縣市');
+  add(heading,'span',' 天氣');
+  title.onchange=function(){
+    var x=new XMLHttpRequest();
+    title.disabled=button.disabled=true;
+    status.textContent='正在切換縣市…';
+    panel.textContent='';
+    x.open('POST','/api/city/'+encodeURIComponent(title.value),true);
+    x.setRequestHeader('X-InkLife','city');
+    x.timeout=8000;
+    x.onload=x.onerror=x.ontimeout=function(){
+      title.disabled=button.disabled=false;
+      if(x.status===200)refresh();
+      else status.textContent='切換失敗，請按更新。';
+    };
+    x.send();
+  };
+  var status = add(root, 'p', '', 'margin:.18em 0;font-size:.83em;line-height:1.25');
   status.setAttribute('role', 'status');
   var panel = add(root, 'div');
-  var credit = add(root, 'div', '資料來源 ', 'margin-top:1.2vh');
+  var credit = add(root, 'div', '資料來源 ', 'margin-top:.24em;font-size:.8em');
   var source = add(credit, 'a', 'Open-Meteo', 'color:inherit');
   source.href = 'https://open-meteo.com/';
 
@@ -104,29 +146,37 @@ exports.client = function (root) {
     51:'小毛雨', 53:'毛雨', 55:'強毛雨', 56:'凍毛雨', 57:'強凍毛雨',
     61:'小雨', 63:'中雨', 65:'大雨', 66:'凍雨', 67:'強凍雨',
     71:'小雪', 73:'中雪', 75:'大雪', 77:'雪粒', 80:'小陣雨', 81:'陣雨',
-    82:'強陣雨', 85:'陣雪', 86:'強陣雪', 95:'雷雨', 96:'雷雨伴冰雹', 99:'強雷雨伴冰雹'
+    82:'強陣雨', 85:'陣雪', 86:'強陣雪', 95:'雷雨', 96:'雷雨冰雹', 99:'強雷雨冰雹'
   };
   function condition(code) { return labels[code] || '—'; }
   function measure(value, suffix) {
     return typeof value === 'number' ? Math.round(value) + suffix : '—';
   }
   function cell(row, tag, value, alignment) {
-    return add(row, tag, value, 'text-align:' + alignment + ';padding:1vh 0;border-bottom:1px solid');
+    return add(row, tag, value, 'height:auto;text-align:' + alignment + ';padding:.15em 0;border-bottom:1px solid;white-space:nowrap');
   }
   function show(data) {
-    title.textContent = data.city + '天氣';
+
     var now = data.current;
-    status.textContent = (data.stale ? '更新失敗，顯示上次資料 ' : '資料時間 ') + now.time.replace('T', ' ');
+    status.textContent = (data.stale ? '上次資料 ' : '資料時間 ') + now.time.replace('T', ' ');
     panel.textContent = '';
-    add(panel, 'strong', measure(now.temperature, '°C'), 'font-size:4em;line-height:1.1');
-    add(panel, 'p', condition(now.code) + '　體感 ' + measure(now.feelsLike, '°C'), 'margin:0.5vh 0 2vh;font-size:1.2em');
-    add(panel, 'h3', '七日預報', 'margin:0;font-size:1.2em');
-    var table = add(panel, 'table', '', 'border-collapse:collapse;width:100%;font-size:inherit;margin-top:0.5vh');
+    var current = add(panel, 'p', '', 'margin:.12em 0 .3em;line-height:1.2');
+    add(current, 'strong', measure(now.temperature, '℃'), 'font-size:1.8em;margin-right:.35em');
+    add(current, 'span', condition(now.code) + '　體感 ' + measure(now.feelsLike, '℃'));
+    add(panel, 'h3', '七日預報', 'margin:0;font-size:1.05em');
+    var table = add(panel, 'table', '', 'border-collapse:collapse;width:100%;font-size:inherit;margin-top:.08em;line-height:1.2');
+    var columns = add(table, 'colgroup');
+    add(columns, 'col', '', 'width:17%');
+    add(columns, 'col', '', 'width:31%');
+    add(columns, 'col', '', 'width:27%');
+    add(columns, 'col', '', 'width:25%');
     var header = add(add(table, 'thead'), 'tr');
     cell(header, 'th', '日期', 'left').scope = 'col';
     cell(header, 'th', '天氣', 'left').scope = 'col';
-    cell(header, 'th', '低溫／高溫', 'right').scope = 'col';
-    cell(header, 'th', '最高降雨機率', 'right').scope = 'col';
+    cell(header, 'th', '低/高溫', 'right').scope = 'col';
+    var rainHeading = cell(header, 'th', '降雨率', 'right');
+    rainHeading.scope = 'col';
+    rainHeading.setAttribute('aria-label', '最高降雨機率');
     var body = add(table, 'tbody');
     for (var i = 0; i < data.days.length; i++) {
       var day = data.days[i];
@@ -134,18 +184,23 @@ exports.client = function (root) {
       var row = add(body, 'tr');
       cell(row, 'th', Number(date[1]) + '/' + Number(date[2]), 'left').scope = 'row';
       cell(row, 'td', condition(day.code), 'left');
-      cell(row, 'td', measure(day.low, '°') + '／' + measure(day.high, '°'), 'right');
+      cell(row, 'td', measure(day.low, '°') + '/' + measure(day.high, '°'), 'right');
       cell(row, 'td', measure(day.rain, '%'), 'right');
     }
   }
   var disposed = false;
   function refresh() {
     if (button.disabled || disposed) return;
-    button.disabled = true;
+    title.disabled = button.disabled = true;
     status.textContent = '正在更新天氣…';
     function finish(error, data) {
       if (disposed) return;
-      button.disabled = false;
+      title.disabled = button.disabled = false;
+      if(data && data.places){
+        title.options.length=0;
+        for(var j=0;j<data.places.length;j++)title.add(new Option(data.places[j],data.places[j]));
+        title.value=data.city;
+      }
       if (error || !data || data.error) {
         status.textContent = data && data.error || '暫時無法取得天氣資料。';
         return;

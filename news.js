@@ -124,7 +124,8 @@ exports.data = async function data() {
 };
 
 exports.client = function (root) {
-  var items = [], page = 0, pageSize = 4, selected = null, feed = null, busy = false, failed = false;
+  var items = [], page = 0, pageSize = 3, selected = null, detailPage = 0;
+  var details = [], feed = null, busy = false, failed = false;
 
   function add(parent, tag, label) {
     var node = document.createElement(tag);
@@ -137,7 +138,33 @@ exports.client = function (root) {
     var node = add(parent, 'button', label);
     node.type = 'button';
     node.onclick = action;
+    node.style.cssText = 'font-size:inherit;min-height:2.2em;padding:.3em .65em;';
     return node;
+  }
+
+  function openDetail(item) {
+    var remaining = item.summary || '此篇新聞未提供摘要。';
+    details = [];
+    while (remaining.length > 120) {
+      var boundary = remaining.slice(80, 120).search(/[。！？；\s]/);
+      var end = boundary < 0 ? 120 : 81 + boundary;
+      if (/[\uD800-\uDBFF]/.test(remaining.charAt(end - 1))) end--;
+      details.push(remaining.slice(0, end).trim());
+      remaining = remaining.slice(end).trim();
+    }
+    if (remaining) details.push(remaining);
+    selected = item;
+    detailPage = 0;
+    render();
+  }
+
+  function pagination(index, count, move) {
+    if (count < 2) return;
+    var controls = add(root, 'div');
+    controls.style.cssText = 'text-align:center;margin-top:.55em;white-space:nowrap;';
+    button(controls, '上一頁', function () { move(-1); }).disabled = index === 0;
+    add(controls, 'span', '　' + (index + 1) + '／' + count + '　');
+    button(controls, '下一頁', function () { move(1); }).disabled = index + 1 >= count;
   }
 
   function stamp(value) {
@@ -151,26 +178,25 @@ exports.client = function (root) {
   function render() {
     while (root.firstChild) root.removeChild(root.firstChild);
     var heading = add(root, 'h2', '科技新聞');
-    heading.style.margin = '0 0 .4em';
+    heading.style.cssText = 'margin:0 0 .25em;font-size:1.35em;line-height:1.2;';
     var status = add(root, 'p', busy ? '正在更新新聞…' : failed ? (items.length ? '更新失敗，顯示上次取得的新聞。' : '目前無法取得新聞，請稍後重試。') :
-      (feed ? feed.source + ' · 更新 ' + stamp(feed.fetchedAt) : ''));
+      (feed ? feed.source.slice(0, 20) + ' · 更新 ' + stamp(feed.fetchedAt) : ''));
     status.setAttribute('role', 'status');
-    status.style.margin = '0 0 .6em';
+    status.style.cssText = 'margin:0 0 .5em;font-size:.85em;line-height:1.3;word-wrap:break-word;';
 
     if (selected) {
       button(root, '返回標題', function () { selected = null; render(); });
-      var title = add(root, 'h3', selected.title);
-      title.style.margin = '.6em 0 .3em';
-      title.style.wordWrap = 'break-word';
-      if (selected.date) add(root, 'small', stamp(selected.date));
-      var summary = add(root, 'p', selected.summary || '此篇新聞未提供摘要。');
-      summary.style.lineHeight = '1.45';
-      summary.style.wordWrap = 'break-word';
+      var title = add(root, 'h3', detailPage === 0 || selected.title.length <= 48 ? selected.title : selected.title.slice(0, 48) + '…');
+      title.style.cssText = 'margin:.45em 0 .2em;font-size:1.12em;line-height:1.3;word-wrap:break-word;';
+      if (selected.date && detailPage === 0) add(root, 'small', stamp(selected.date));
+      var summary = add(root, 'p', details[detailPage]);
+      summary.style.cssText = 'margin:.35em 0;line-height:1.35;word-wrap:break-word;';
       if (/^https?:\/\//i.test(selected.link)) {
         var link = add(root, 'a', '閱讀原文');
         link.href = selected.link;
         link.style.color = 'inherit';
       }
+      pagination(detailPage, details.length, function (delta) { detailPage += delta; render(); });
       return;
     }
 
@@ -178,18 +204,12 @@ exports.client = function (root) {
     var start = page * pageSize;
     for (var i = start; i < Math.min(start + pageSize, items.length); i++) {
       (function (item) {
-        var label = item.title.length > 62 ? item.title.slice(0, 62) + '…' : item.title;
-        var headline = button(root, label, function () { selected = item; render(); });
-        headline.style.cssText = 'display:block;width:100%;margin:.4em 0;text-align:left;line-height:1.4;word-wrap:break-word;';
+        var label = item.title.length > 54 ? item.title.slice(0, 54) + '…' : item.title;
+        var headline = button(root, label, function () { openDetail(item); });
+        headline.style.cssText += 'display:block;width:100%;margin:.35em 0;text-align:left;line-height:1.3;word-wrap:break-word;';
       }(items[i]));
     }
-    if (items.length > pageSize) {
-      var pages = Math.ceil(items.length / pageSize);
-      var controls = add(root, 'div');
-      button(controls, '上一頁', function () { page--; render(); }).disabled = page === 0;
-      add(controls, 'span', '　' + (page + 1) + '／' + pages + '　');
-      button(controls, '下一頁', function () { page++; render(); }).disabled = page + 1 >= pages;
-    }
+    pagination(page, Math.ceil(items.length / pageSize), function (delta) { page += delta; render(); });
   }
 
   function refreshNews() {
