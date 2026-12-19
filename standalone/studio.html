@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>休眠畫面設定 · 墨生活</title>
+<style>
+html{background:#fff;color:#171717;font-family:Arial,"Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
+*{-webkit-box-sizing:border-box;box-sizing:border-box}
+body{margin:0 auto;padding:.4em .65em;max-width:760px;font-size:15px;line-height:1.25}
+header{overflow:hidden;border-bottom:1px solid;padding:.25em 0 .45em}
+h1{font-size:1.3em;margin:0;float:left}
+header a{float:right;color:#111;text-decoration:none;padding:.22em 0}
+.layout{display:table;width:100%;table-layout:fixed;margin-top:.65em}
+.preview,.panel{display:table-cell;vertical-align:top}
+.preview{width:43%;padding-right:.6em}
+.frame{border:2px solid;padding:3px;background:#fff}
+canvas{width:100%;height:auto;display:block}
+.preview p{margin:.35em 0;text-align:center;font-size:.86em;color:#444}
+.panel{padding-left:.5em;border-left:1px solid #aaa}
+label{display:block;font-weight:600;margin-top:.4em}
+select,input,button{font:inherit;color:inherit;-webkit-box-sizing:border-box;box-sizing:border-box}
+select,input[type=text]{width:100%;padding:.42em .4em;background:#fff;border:1px solid;margin:.25em 0}
+input[type=checkbox]{vertical-align:middle;margin:.1em .25em .2em 0}
+button{background:#fff;border:1px solid;padding:.42em .3em;text-align:center;cursor:pointer}
+button:disabled{opacity:.4}
+#install{display:block;width:100%;background:#171717;color:#fff;font-weight:bold;margin:.5em 0 .3em}
+.actions button{width:49%;font-size:.88em}
+.actions button+button{float:right}
+#status{border-top:1px solid;padding:.4em 0;margin:.6em 0 0;min-height:2em;font-size:.9em;word-wrap:break-word}
+.note{margin:.2em 0 0;font-size:.82em;color:#555}
+</style>
+</head>
+<body>
+<header><h1>休眠畫面設定</h1><a href="/">返回主頁 ›</a></header>
+<div class="layout">
+  <div class="preview">
+    <div class="frame"><canvas id="preview" width="1264" height="1680" role="img" aria-label="休眠畫面預覽"></canvas></div>
+    <p>休眠畫面預覽</p>
+    <p>1264 × 1680</p>
+  </div>
+  <div class="panel">
+    <label for="mode" style="margin-top:0">顯示內容</label>
+    <select id="mode">
+      <option value="calendar">月曆</option>
+      <option value="weather">天氣</option>
+      <option value="news">新聞</option>
+      <option value="pet">寵物</option>
+      <option value="photo">相片</option>
+    </select>
+    <div id="petGroup" style="display:none">
+      <label for="pet">寵物</label>
+      <select id="pet"><option value="0">墨球 · 小貓</option><option value="1">白豆 · 小兔</option><option value="2">圓餅 · 小鳥</option></select>
+    </div>
+    <div id="photoGroup" style="display:none">
+      <label for="photo">相片庫</label>
+      <select id="photo"><option value="">內建山景</option></select>
+    </div>
+    <label for="date"><input id="date" type="checkbox" checked>顯示日期</label>
+    <label for="caption">自訂文字（選填）</label>
+    <input id="caption" type="text" maxlength="40" placeholder="慢慢讀，慢慢生活">
+    <button id="install" type="button" disabled>套用到 Kobo</button>
+    <div class="actions"><button id="refresh" type="button">更新預覽</button><button id="remove" type="button">還原畫面</button></div>
+  </div>
+</div>
+<div id="status" role="status" aria-live="polite">正在準備預覽…</div>
+<p class="note">休眠圖片為靜態，更新資料後請重新套用。</p>
+<script src="/sleep-art.js"></script>
+<script>
+(function () {
+  'use strict';
+  var token = '__SLEEP_TOKEN__';
+  function el(id) { return document.getElementById(id); }
+  var preview = el('preview'), revision = 0, rendered = -1, busy = false, timer;
+  var fields = ['mode','pet','photo','date','caption','refresh','remove'];
+  var cache = {}, saved = {};
+  try { saved = JSON.parse(localStorage.getItem('inklife.sleep.settings') || '{}') || {}; } catch (e) {}
+  var modes = ['calendar','weather','news','pet','photo'];
+  if (modes.indexOf(saved.mode) >= 0) el('mode').value = saved.mode;
+  if (typeof saved.date === 'boolean') el('date').checked = saved.date;
+  if ([0,1,2].indexOf(Number(saved.pet)) >= 0) el('pet').value = String(saved.pet);
+  if (typeof saved.caption === 'string') el('caption').value = saved.caption.slice(0,40);
+
+  function message(text) { el('status').textContent = text; }
+  function state() {
+    var opts = {mode:el('mode').value,date:el('date').checked,pet:Number(el('pet').value),photo:el('photo').value,caption:el('caption').value};
+    el('petGroup').style.display = opts.mode === 'pet' ? 'block' : 'none';
+    el('photoGroup').style.display = opts.mode === 'photo' ? 'block' : 'none';
+    try { localStorage.setItem('inklife.sleep.settings',JSON.stringify(opts)); } catch (e) {}
+    return opts;
+  }
+
+  function request(method, url, body, cb) {
+    var xhr = new XMLHttpRequest(), completed = false;
+    function finish(err, result) {
+      if (completed) return;
+      completed = true; cb(err, result);
+    }
+    xhr.open(method,url,true);
+    if (method === 'POST') {
+      xhr.setRequestHeader('X-InkLife',token);
+      if (body) xhr.setRequestHeader('Content-Type','text/plain');
+    }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      var data;
+      try { data = JSON.parse(xhr.responseText); } catch (e) { return finish('伺服器回應無效。'); }
+      if (xhr.status < 200 || xhr.status >= 300 || (method === 'POST' && !data.ok)) {
+        return finish(data && data.error || '操作失敗（' + xhr.status + '）。');
+      }
+      finish(null, data);
+    };
+    xhr.onerror = function () { finish('連線失敗，請稍後重試。'); };
+    xhr.ontimeout = function () { finish('連線逾時，請稍後重試。'); };
+    try { xhr.timeout = 25000; xhr.send(body || null); } catch (e) { finish(e.message); }
+  }
+
+  function controls(disabled) {
+    busy = disabled;
+    for (var i = 0; i < fields.length; i++) el(fields[i]).disabled = disabled;
+    el('install').disabled = disabled || rendered !== revision;
+  }
+
+  function draw(id, opts, data) {
+    if (id !== revision || busy) return;
+    var buffer = document.createElement('canvas');
+    var completed = false;
+    function done(error) {
+      if (completed) return;
+      completed = true;
+      if (id !== revision || busy) return;
+      if (error) { message('預覽失敗：' + (error.message || error)); return; }
+      preview.getContext('2d').drawImage(buffer,0,0);
+      rendered = id;
+      el('install').disabled = false;
+      message(data[opts.mode] && data[opts.mode].stale ? '使用快取資料，請確認再套用。' : '預覽已更新，可套用到 Kobo。');
+    }
+    try {
+      var result = window.drawSleep(buffer,opts,data,done);
+      if (result && typeof result.then === 'function') result.then(function () { done(); },done);
+    } catch (e) { done(e); }
+  }
+
+  function render(reload, id) {
+    if (id !== revision || busy) return;
+    var opts = state(), data = {now:new Date().toISOString()};
+    message('正在產生預覽…');
+    if (opts.mode !== 'weather' && opts.mode !== 'news') return draw(id,opts,data);
+    function feed(err, report) {
+      if (id !== revision || busy) return;
+      if (err) return message(err);
+      if (!report || (opts.mode === 'weather' ? !report.current : !report.items || !report.items.length)) {
+        return message('目前無法取得資料，請稍後更新。');
+      }
+      cache[opts.mode] = report;
+      data[opts.mode] = report;
+      draw(id,opts,data);
+    }
+    if (!reload && cache[opts.mode]) feed(null,cache[opts.mode]);
+    else request('GET','/api/' + opts.mode,null,feed);
+  }
+
+  function schedule(reload) {
+    if (busy) return;
+    var id = ++revision;
+    el('install').disabled = true;
+    state();
+    clearTimeout(timer);
+    timer = setTimeout(function () { render(reload,id); },100);
+  }
+
+  ['mode','date','pet','photo','caption'].forEach(function (id) {
+    el(id).onchange = function () { schedule(false); };
+  });
+  el('caption').oninput = function () { schedule(false); };
+  el('refresh').onclick = function () { schedule(true); };
+  el('install').onclick = function () {
+    if (busy || rendered !== revision) return;
+    controls(true); message('正在寫入休眠畫面…');
+    var body;
+    try { body = preview.toDataURL('image/png'); }
+    catch (e) { message('無法產生休眠圖片。'); controls(false); return; }
+    request('POST','/api/sleep/install',body,function (err) {
+      controls(false); message(err || '已套用休眠畫面。');
+    });
+  };
+  el('remove').onclick = function () {
+    if (busy || !confirm('要還原 Kobo 原有的休眠畫面嗎？')) return;
+    controls(true); message('正在還原休眠畫面…');
+    request('POST','/api/sleep/remove',null,function (err) {
+      controls(false); message(err || '已還原休眠畫面。');
+    });
+  };
+  controls(true);
+  request('GET','/api/photos',null,function (err, urls) {
+    if (!err && Array.isArray(urls)) {
+      urls.forEach(function (url) {
+        if (typeof url !== 'string') return;
+        var option = document.createElement('option');
+        option.value = url;
+        var name = url.split('/').pop();
+        try { name = decodeURIComponent(name); } catch (e) {}
+        option.textContent = name;
+        el('photo').appendChild(option);
+      });
+      if (urls.indexOf(saved.photo) >= 0) el('photo').value = saved.photo;
+    }
+    controls(false); schedule(false);
+  });
+
+  function fit() {
+    var w = window.innerWidth || document.documentElement.clientWidth;
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    document.body.style.fontSize = Math.max(12,Math.min(19,Math.min(w,h)/27)) + 'px';
+  }
+  fit();
+  window.addEventListener('resize',fit);
+})();
+</script>
+</body>
+</html>

@@ -8,6 +8,10 @@ A monochrome dashboard for e-readers, with a clock, lunar calendar, pixel pets, 
 
 目前已在桌面 Chrome 測試，並在 Kobo Libra H2O 上確認四頁可開啟。新版縣市選單仍待實機驗證。閱讀器的實體按鍵、休眠喚醒及電子紙刷新尚未整合。使用完整功能時，請保持電腦與服務運作。
 
+## Kobo 獨立版（開發預覽）
+
+[獨立版原始碼與建置步驟](standalone/README.md)適用於 Kobo Libra H2O。服務在閱讀器本機執行，使用內建瀏覽器顯示，不需電腦常駐。已完成 ARMv7 交叉編譯與桌面模擬，尚未在 Kobo 實機驗證獨立版。以下電腦版可繼續使用。
+
 ## 在電腦上試用
 
 安裝 Node.js 24，開啟終端機執行下列指令。無須安裝 npm 套件。
@@ -48,3 +52,10 @@ node server.js
 ## 授權
 
 InkLife 原始碼採用 [MIT License](LICENSE)。第三方氣象資料、新聞與使用者照片各自適用原來源的授權條款。
+## 全螢幕休眠圖
+
+Windows 使用者可另開 Sleep.cmd，輸入閱讀器的 IPv4。在電腦瀏覽器開啟 [休眠設定](http://127.0.0.1:8790/sleep)。可與 Kobo.cmd 同時使用。先預覽，再套用。產生的是 1264 × 1680 靜態圖，休眠中不會走時或刷新。要更新內容請重新產生並套用。
+
+傳送需先在自己的 Kobo 上啟用 SSH，以金鑰登入 root 並確認主機指紋。預設私鑰在使用者目錄的 .ssh/kobo_ed25519，可用 INK_KEY 指定其他路徑。操作時請喚醒 Kobo、開啟 Wi-Fi 並退出 USB 傳輸模式。設定頁僅限本機。按 Ctrl+C 可停止服務。
+
+套用會替換 .kobo/screensaver/InkLife.png。請確認休眠時允許顯示目前閱讀的書封及全螢幕書封。還原僅移除經雜湊確認的 InkLife 圖片，其他自訂圖片仍會保留。圖片即使在裝置休眠時也能被他人看到，請留意隱私。

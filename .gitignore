@@ -12,3 +12,10 @@ backups/
 node_modules/
 .DS_Store
 Thumbs.db
+inklife-sleep.png
+standalone/web/
+standalone/inklife
+standalone/inklife.exe
+city.txt
+weather-*.json
+news-*.json

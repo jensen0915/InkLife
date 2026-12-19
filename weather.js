@@ -166,10 +166,10 @@ exports.client = function (root) {
     add(panel, 'h3', '七日預報', 'margin:0;font-size:1.05em');
     var table = add(panel, 'table', '', 'border-collapse:collapse;width:100%;font-size:inherit;margin-top:.08em;line-height:1.2');
     var columns = add(table, 'colgroup');
-    add(columns, 'col', '', 'width:17%');
-    add(columns, 'col', '', 'width:31%');
+    add(columns, 'col', '', 'width:26%');
     add(columns, 'col', '', 'width:27%');
-    add(columns, 'col', '', 'width:25%');
+    add(columns, 'col', '', 'width:27%');
+    add(columns, 'col', '', 'width:20%');
     var header = add(add(table, 'thead'), 'tr');
     cell(header, 'th', '日期', 'left').scope = 'col';
     cell(header, 'th', '天氣', 'left').scope = 'col';
@@ -182,7 +182,8 @@ exports.client = function (root) {
       var day = data.days[i];
       var date = day.date.split('-');
       var row = add(body, 'tr');
-      cell(row, 'th', Number(date[1]) + '/' + Number(date[2]), 'left').scope = 'row';
+      var weekday = '日一二三四五六'.charAt(new Date(Date.UTC(+date[0], +date[1]-1, +date[2])).getUTCDay());
+      cell(row, 'th', Number(date[1]) + '/' + Number(date[2]) + '（' + weekday + '）', 'left').scope = 'row';
       cell(row, 'td', condition(day.code), 'left');
       cell(row, 'td', measure(day.low, '°') + '/' + measure(day.high, '°'), 'right');
       cell(row, 'td', measure(day.rain, '%'), 'right');

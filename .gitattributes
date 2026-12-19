@@ -1,0 +1,2 @@
+standalone/start.sh text eol=lf
+standalone/inklife-local text eol=lf

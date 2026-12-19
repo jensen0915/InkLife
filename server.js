@@ -13,6 +13,10 @@ const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0];
  const send=(v,type='application/json; charset=utf-8')=>{res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(v)};
  try{
+ if(process.env.INK_STUDIO==='1' && process.env.INK_HOST==='127.0.0.1' &&
+    (url==='/sleep'||url==='/sleep-art.js'||url.startsWith('/api/sleep/'))){
+   return await require('./sleep-api.cjs')(req,res,url,send);
+ }
  if(url==='/')return send(fs.readFileSync(path.join(__dirname,'index.html')),'text/html; charset=utf-8');
  if(url==='/pages.js')return send(Object.keys(pages).map(k=>'clients.'+k+'=('+pages[k].client.toString()+');').join('\n'),'application/javascript');
  if(url==='/api/photos')return send(JSON.stringify(pictures().map(n=>'/photo/'+encodeURIComponent(n))));
@@ -35,5 +39,10 @@ const server=http.createServer(async(req,res)=>{
  res.writeHead(404);res.end();
  }catch(e){console.error(e.message,e.cause?.code||'');res.writeHead(503);res.end('{}')}
 });
-server.listen(Number(process.env.PORT||8787),process.env.INK_HOST||'127.0.0.1',()=>console.log('InkLife http://'+server.address().address+':'+server.address().port));
-
+server.listen(Number(process.env.PORT||8787),process.env.INK_HOST||'127.0.0.1',()=>{
+ const local=server.address().address==='127.0.0.1' && process.env.INK_STUDIO==='1';
+ const addr='http://'+server.address().address+':'+server.address().port+(local?'/sleep':'');
+ console.log('InkLife '+addr);
+ if(local && process.env.INK_OPEN==='1' && process.platform==='win32')
+  require('node:child_process').execFile('explorer.exe',[addr],{windowsHide:true},()=>{});
+});
