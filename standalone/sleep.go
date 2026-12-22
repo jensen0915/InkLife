@@ -18,18 +18,24 @@ import (
 	"sync"
 )
 
+// Kobo WebKit can send a nearly uncompressed 1264 x 1680 RGBA PNG.
+const maxSleepPNG = 9 << 20
+const maxSleepRequest = 13 << 20
+
 var sleepMu sync.Mutex
 
 func sleepPNG(body []byte) ([]byte, error) {
 	const dataPrefix = "data:image/png;base64,"
 	if bytes.HasPrefix(body, []byte(dataPrefix)) {
-		decoded, err := base64.StdEncoding.DecodeString(string(body[len(dataPrefix):]))
+		encoded := body[len(dataPrefix):]
+		decoded := make([]byte, base64.StdEncoding.DecodedLen(len(encoded)))
+		n, err := base64.StdEncoding.Decode(decoded, encoded)
 		if err != nil {
 			return nil, errors.New("無法解析 PNG 資料")
 		}
-		body = decoded
+		body = decoded[:n]
 	}
-	if len(body) > 3000000 {
+	if len(body) > maxSleepPNG {
 		return nil, errors.New("PNG 超過大小限制")
 	}
 	config, err := png.DecodeConfig(bytes.NewReader(body))
@@ -75,7 +81,8 @@ func sleepRead(path string) ([]byte, bool, error) {
 	return data, true, err
 }
 
-func changeSleep(remove bool, body []byte) error {
+func changeSleep(remove bool, body []byte) error { return changeTheme(remove, body, "") }
+func changeTheme(remove bool, body []byte, id string) error {
 	sleepMu.Lock()
 	defer sleepMu.Unlock()
 
@@ -88,6 +95,19 @@ func changeSleep(remove bool, body []byte) error {
 		}
 	}
 
+	old, e := readRotation()
+	if e == nil && !remove && cycleTheme(id) {
+		return commitRotation(old, rotation{Mode: "fixed", Fixed: &slide{id, sleepDigest(data)}}, false, data)
+	}
+	if e != nil || (old.Mode == "fixed" && old.Pet == nil && old.Fixed == nil) {
+		if e != nil {
+			return e
+		}
+		return writeSleep(remove, data)
+	}
+	return commitRotation(old, rotation{Mode: "fixed"}, remove, data)
+}
+func writeSleep(remove bool, data []byte) error {
 	directory := filepath.Join(koboDir, "screensaver")
 	target := filepath.Join(directory, "InkLife.png")
 	stamp := filepath.Join(koboDir, ".inklife-sleep.sha256")

@@ -124,7 +124,7 @@ exports.data = async function data() {
 };
 
 exports.client = function (root) {
-  var items = [], page = 0, pageSize = 3, selected = null, detailPage = 0;
+  var items = [], page = 0, pageSize = 4, selected = null, detailPage = 0;
   var details = [], feed = null, busy = false, failed = false;
 
   function add(parent, tag, label) {
@@ -176,6 +176,10 @@ exports.client = function (root) {
   }
 
   function render() {
+    renderContent();
+    if(window.fitTab)window.fitTab(root);
+  }
+  function renderContent() {
     while (root.firstChild) root.removeChild(root.firstChild);
     var heading = add(root, 'h2', '科技新聞');
     heading.style.cssText = 'margin:0 0 .25em;font-size:1.35em;line-height:1.2;';
@@ -205,7 +209,10 @@ exports.client = function (root) {
     for (var i = start; i < Math.min(start + pageSize, items.length); i++) {
       (function (item) {
         var label = item.title.length > 54 ? item.title.slice(0, 54) + '…' : item.title;
-        var headline = button(root, label, function () { openDetail(item); });
+        var headline = button(root, '', function () { openDetail(item); });
+        headline.className = 'story';
+        if(item.date) add(headline,'small',stamp(item.date));
+        add(headline,'span',label);
         headline.style.cssText += 'display:block;width:100%;margin:.35em 0;text-align:left;line-height:1.3;word-wrap:break-word;';
       }(items[i]));
     }

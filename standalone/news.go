@@ -185,6 +185,12 @@ func parseNewsFeed(body []byte) (newsResult, error) {
 // newsData provides the same JSON as the desktop news API. Attempts are shared
 // across concurrent callers and stale entries remain available while offline.
 func newsData() ([]byte, error) {
+	return refreshNews(false)
+}
+
+// Scheduled refreshes bypass the browser's short-lived cache and report
+// failures to store freshly fetched data on disk.
+func refreshNews(force bool) ([]byte, error) {
 	newsState.Lock()
 	defer newsState.Unlock()
 
@@ -198,7 +204,7 @@ func newsData() ([]byte, error) {
 		newsState.lastGood = newsResult{}
 		newsState.current = newsResult{}
 	}
-	if time.Since(newsState.lastAttempt) < 15*time.Second {
+	if !force && time.Since(newsState.lastAttempt) < 15*time.Second {
 		return json.Marshal(newsState.current)
 	}
 
@@ -214,13 +220,15 @@ func newsData() ([]byte, error) {
 			newsState.current = parsed
 			encoded, marshalErr := json.Marshal(parsed)
 			if marshalErr == nil {
-				_ = saveFile(cachePath, encoded)
+				saveErr := saveFile(cachePath, encoded)
+				if force && saveErr != nil {
+					return encoded, saveErr
+				}
 			}
 			return encoded, marshalErr
 		}
 	}
 
-	fmt.Println("RSS:", err)
 	if len(newsState.lastGood.Items) == 0 {
 		if cached, readErr := os.ReadFile(cachePath); readErr == nil {
 			var previous newsResult

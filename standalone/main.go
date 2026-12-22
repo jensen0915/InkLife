@@ -72,7 +72,6 @@ func fetchURL(address string, limit int64) ([]byte, error) {
 	req.Header.Set("User-Agent", "InkLife/1.0 RSS Reader")
 	r, e := client.Do(req)
 	if e != nil {
-		log.Print(e)
 		return nil, e
 	}
 	defer r.Body.Close()
@@ -100,7 +99,10 @@ func photos() []string {
 	return result
 }
 func serve(w http.ResponseWriter, r *http.Request) {
-	if r.Host != addr && r.Host != "localhost:8787" {
+	// Older browser clients may omit the port in Host even on port 8787.
+	host := strings.ToLower(r.Host)
+	if host != addr && host != "localhost:8787" && host != "127.0.0.1" && host != "localhost" && !(host == "" && r.ProtoMajor == 1 && r.ProtoMinor == 0) {
+		log.Printf("Rejected Host: %.80q", r.Host)
 		http.Error(w, "local only", 403)
 		return
 	}
@@ -109,18 +111,31 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	p := r.URL.Path
+	if p == "/api/sleep/rotation" || strings.HasPrefix(p, "/api/sleep/stage/") {
+		serveRotation(w, r)
+		return
+	}
 	switch p {
+	case "/api/sleep/link-pet", "/api/sleep/sync-pet":
+		servePetSleep(w, r)
+		return
 	case "/", "/sleep":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if p == "/" {
-			w.Write(asset("index.html"))
+			io.WriteString(w, strings.ReplaceAll(string(asset("index.html")), "__SLEEP_TOKEN__", token))
 		} else {
 			io.WriteString(w, strings.ReplaceAll(string(asset("studio.html")), "__SLEEP_TOKEN__", token))
 		}
 		return
-	case "/pages.js", "/sleep-art.js":
+	case "/pages.js", "/sleep-art.js", "/pet-art.js", "/pet-sync.js":
 		w.Header().Set("Content-Type", "application/javascript")
 		w.Write(asset(p[1:]))
+		return
+	case "/api/cycle":
+		serveCycle(w, r)
+		return
+	case "/api/power":
+		powerState(w, r)
 		return
 	case "/health":
 		io.WriteString(w, "{\"inklife\":true}")
@@ -150,9 +165,13 @@ func serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "{}", 403)
 			return
 		}
-		b, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 4100000))
+		b, e := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSleepRequest))
+		if e != nil {
+			http.Error(w, "{\"error\":\"圖片傳輸失敗或超過 13 MiB，請重新產生預覽\"}", 413)
+			return
+		}
 		if e == nil {
-			e = changeSleep(strings.HasSuffix(p, "remove"), b)
+			e = changeTheme(strings.HasSuffix(p, "remove"), b, r.Header.Get("X-InkLife-Theme"))
 		}
 		if e != nil {
 			log.Print(e)
@@ -214,5 +233,7 @@ func main() {
 		return nil
 	}}
 	srv := http.Server{Addr: addr, Handler: http.HandlerFunc(serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	go watchPower()
+	go watchCycles()
 	log.Fatal(srv.ListenAndServe())
 }

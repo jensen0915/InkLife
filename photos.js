@@ -4,15 +4,22 @@ exports.client = function (root) {
   root.innerHTML = '<h2 style="margin:0 0 .45em">電子相框</h2>' +
     '<canvas width="480" height="600" role="img" style="display:block;margin:.3em auto 0;border:1px solid"></canvas>' +
     '<p role="status" style="margin:.32em 0;min-height:1.2em"></p>' +
-    '<div style="white-space:nowrap"><button type="button">上一張</button> <button type="button">下一張</button> ' +
-    '<label>輪播 <select style="font:inherit"><option value="0">關閉</option><option value="30">30 秒</option>' +
-    '<option value="60">1 分鐘</option><option value="300">5 分鐘</option></select></label></div>';
+    '<div style="text-align:center;line-height:1.8"><div><button type="button">上一張</button> <button type="button">下一張</button> ' +
+    '<label style="white-space:nowrap">輪播 <select style="font:inherit;padding:.16em 0"><option value="0">關閉</option><option value="30">30 秒</option>' +
+    '<option value="60">1 分鐘</option><option value="300">5 分鐘</option></select></label></div>' +
+    '<div><select aria-label="相片來源" style="font:inherit;padding:.16em 0"><option value="all">全部相片</option><option value="daily">每日回憶</option></select> ' +
+    '<select aria-label="顯示方式" style="font:inherit;padding:.16em 0"><option value="single">單張</option><option value="pair">雙張拼貼</option></select> ' +
+    '<select aria-label="影像效果" style="font:inherit;padding:.16em 0"><option value="dither">電子紙抖色</option><option value="gray">灰階</option></select></div></div>';
 
   var canvas = root.getElementsByTagName('canvas')[0];
   var status = root.getElementsByTagName('p')[0];
   var controls = root.getElementsByTagName('div')[0];
   var buttons = root.getElementsByTagName('button');
-  var choice = root.getElementsByTagName('select')[0];
+  var selectors = root.getElementsByTagName('select');
+  var choice = selectors[0];
+  var source = selectors[1];
+  var layout = selectors[2];
+  var effect = selectors[3];
   var ctx = canvas.getContext('2d');
   var width = canvas.width;
   var height = canvas.height;
@@ -20,23 +27,63 @@ exports.client = function (root) {
   var index = 0;
   var timer;
   var revision = 0;
+  var dailyDay = null;
   var active = true;
   var names = ['初曉', '霧境', '暮山'];
   var bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+  function restoreSettings() {
+    try {
+      var settings = JSON.parse(window.localStorage.getItem('inklife-photo-settings') || '{}');
+      if (!settings) return;
+      var values = [settings.interval, settings.source, settings.layout, settings.effect];
+      for (var i = 0; i < selectors.length; i++) {
+        for (var j = 0; j < selectors[i].options.length; j++) {
+          if (selectors[i].options[j].value === values[i]) selectors[i].value = values[i];
+        }
+      }
+    } catch (err) {}
+  }
+
+  function saveSettings() {
+    try {
+      window.localStorage.setItem('inklife-photo-settings', JSON.stringify({
+        interval: choice.value, source: source.value, layout: layout.value, effect: effect.value
+      }));
+    } catch (err) {}
+  }
+
+  function dayNumber() {
+    var now = new Date();
+    return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  }
+
+  function updateDaily(force) {
+    var day = dayNumber();
+    if (source.value !== 'daily' || (!force && day === dailyDay)) return false;
+    dailyDay = day;
+    var count = photos.length || names.length;
+    index = ((day % count) + count) % count;
+    return true;
+  }
+
   function ridge(points, color) {
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(0, height);
+    ctx.moveTo(0, 600);
     ctx.lineTo(0, points[0]);
     for (var x = 1; x < points.length; x++) {
-      ctx.lineTo(x * width / (points.length - 1), points[x]);
+      ctx.lineTo(x * 480 / (points.length - 1), points[x]);
     }
-    ctx.lineTo(width, height);
+    ctx.lineTo(480, 600);
     ctx.fill();
   }
 
   function landscape(scene, message) {
+    ctx.save();
+    ctx.scale(canvas.width / 480, canvas.height / 600);
+    var width = 480;
+    var height = 600;
     var horizon = 350;
     var sunX = [315, 210, 105][scene];
     var sky = ctx.createLinearGradient(0, 0, 0, horizon);
@@ -87,19 +134,21 @@ exports.client = function (root) {
         ctx.fill();
       }
     }
-    dither();
+    ctx.restore();
+    processImage();
     status.textContent = message || ('備用風景 · ' + names[scene]);
     canvas.setAttribute('aria-label', '黑白湖景 · ' + names[scene]);
   }
 
-  function dither() {
+  function processImage() {
     var pixels = ctx.getImageData(0, 0, width, height);
     var data = pixels.data;
     for (var y = 0; y < height; y++) {
       for (var x = 0; x < width; x++) {
         var i = (y * width + x) * 4;
-        var shade = (data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722) / 85;
-        var level = Math.floor(shade + (bayer[(y % 4) * 4 + x % 4] + 0.5) / 16) * 85;
+        var shade = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+        var level = effect.value === 'gray' ? Math.round(shade) :
+          Math.floor(shade / 85 + (bayer[(y % 4) * 4 + x % 4] + 0.5) / 16) * 85;
         data[i] = data[i + 1] = data[i + 2] = level;
       }
     }
@@ -114,70 +163,144 @@ exports.client = function (root) {
     if (!visible()) return;
     var viewport = window.innerHeight || document.documentElement.clientHeight;
     var top = canvas.getBoundingClientRect().top;
-    var remaining = viewport - top - controls.offsetHeight - status.offsetHeight * 2.4;
+    var remaining = viewport - top - controls.offsetHeight - status.offsetHeight - 12;
     var displayWidth = Math.floor(Math.max(1, Math.min(root.offsetWidth, remaining * width / height)));
     canvas.style.width = displayWidth + 'px';
     canvas.style.height = Math.floor(displayWidth * height / width) + 'px';
   }
 
+  function matchOrientation() {
+    var viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+    var viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    var newWidth = viewportWidth > viewportHeight ? 600 : 480;
+    if (width === newWidth) return false;
+    width = newWidth;
+    height = width === 600 ? 480 : 600;
+    canvas.width = width;
+    canvas.height = height;
+    return true;
+  }
+
+  function drawPhoto(image, x, y, w, h) {
+    var scale = Math.min(w / image.naturalWidth, h / image.naturalHeight);
+    var imageWidth = image.naturalWidth * scale;
+    var imageHeight = image.naturalHeight * scale;
+    ctx.drawImage(image, x + (w - imageWidth) / 2, y + (h - imageHeight) / 2, imageWidth, imageHeight);
+  }
+
   function show() {
     if (!visible()) return;
+    matchOrientation();
+    updateDaily(false);
     fitCanvas();
     var id = ++revision;
     if (!photos.length) {
       landscape(index);
+      fitCanvas();
       return;
     }
-    var image = new Image();
+    var first = index;
+    var second = (first + 1) % photos.length;
+    var count = layout.value === 'pair' && photos.length > 1 ? 2 : 1;
+    var images = [];
+    var pending = count;
     status.textContent = '載入相片…';
-    image.onload = function () {
+    function finish() {
       if (id !== revision || !visible()) return;
-      var scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
-      var w = image.naturalWidth * scale;
-      var h = image.naturalHeight * scale;
+      if (--pending) return;
+      if (!images[0] && !images[1]) {
+        landscape(first % names.length, '相片無法開啟 · 已顯示備用風景');
+        fitCanvas();
+        return;
+      }
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
-      dither();
-      status.textContent = '本機相片 · ' + (index + 1) + ' / ' + photos.length;
+      var detail = '' + (images[0] ? first + 1 : second + 1);
+      if (images[0] && images[1]) {
+        var gap = 8;
+        if (width > height) {
+          var w = (width - gap) / 2;
+          drawPhoto(images[0], 0, 0, w, height);
+          drawPhoto(images[1], w + gap, 0, w, height);
+        } else {
+          var h = (height - gap) / 2;
+          drawPhoto(images[0], 0, 0, width, h);
+          drawPhoto(images[1], 0, h + gap, width, h);
+        }
+        detail += '、' + (second + 1);
+      } else {
+        drawPhoto(images[0] || images[1], 0, 0, width, height);
+      }
+      processImage();
+      status.textContent = (source.value === 'daily' ? '每日回憶' : '本機相片') + ' · ' +
+        detail + ' / ' + photos.length + (count === 2 && (!images[0] || !images[1]) ? ' · 一張無法開啟' : '');
       canvas.setAttribute('aria-label', status.textContent);
-    };
-    image.onerror = function () {
-      if (id === revision && visible()) landscape(index % names.length, '這張相片無法開啟 · 已顯示備用風景');
-    };
-    image.src = photos[index];
+      fitCanvas();
+    }
+    function load(slot, photo) {
+      var image = new Image();
+      image.onload = function () {
+        if (image.naturalWidth && image.naturalHeight) images[slot] = image;
+        finish();
+      };
+      image.onerror = finish;
+      image.src = photo;
+    }
+    load(0, photos[first]);
+    if (count === 2) load(1, photos[second]);
   }
 
   function schedule() {
     clearTimeout(timer);
-    if (+choice.value && active && !document.hidden) {
+    if (!active || document.hidden) return;
+    var interval = +choice.value * 1000;
+    if (source.value === 'daily') {
+      var now = new Date();
+      var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      var untilNextDay = Math.max(1, tomorrow.getTime() - now.getTime());
+      interval = interval ? Math.min(interval, untilNextDay) : untilNextDay;
+    }
+    if (interval) {
       timer = setTimeout(function () {
-        if (visible()) move(1);
-        else schedule();
-      }, +choice.value * 1000);
+        if (visible()) {
+          if (updateDaily(false)) show();
+          else if (+choice.value) return move(1);
+        }
+        schedule();
+      }, interval);
     }
   }
 
   function move(delta) {
     var count = photos.length || names.length;
-    index = (index + delta + count) % count;
+    updateDaily(false);
+    var step = layout.value === 'pair' && photos.length > 2 ? 2 : 1;
+    index = (index + delta * step + count) % count;
     show();
     schedule();
   }
 
   buttons[0].onclick = function () { move(-1); };
   buttons[1].onclick = function () { move(1); };
-  choice.onchange = schedule;
-  window.addEventListener('resize', fitCanvas);
+  choice.onchange = function () { saveSettings(); schedule(); };
+  source.onchange = function () { updateDaily(true); saveSettings(); show(); schedule(); };
+  layout.onchange = effect.onchange = function () { saveSettings(); show(); schedule(); };
+  window.addEventListener('resize', function () {
+    if (visible() && matchOrientation()) show();
+    else fitCanvas();
+  });
   document.addEventListener('visibilitychange', function () {
     if (visible()) show();
     schedule();
   });
+  restoreSettings();
+  updateDaily(true);
   show();
   window.inkGet('/api/photos', function (err, urls) {
     if (!err && Array.isArray(urls) && urls.length) {
       photos = urls;
       index = 0;
+      updateDaily(true);
       show();
     }
   });

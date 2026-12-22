@@ -1,0 +1,14 @@
+menu_item :main :電源 · 省電模式 :cmd_output :8000:/bin/sh /mnt/onboard/.adds/inklife/power.sh eco
+chain_success :nickel_setting :disable:force_wifi
+chain_success :nickel_wifi :disable
+chain_success :nickel_wifi :enable
+menu_item :main :電源 · 智慧模式 :cmd_output :8000:/bin/sh /mnt/onboard/.adds/inklife/power.sh smart
+chain_success :nickel_setting :enable:force_wifi
+chain_success :nickel_wifi :disable
+chain_success :nickel_wifi :enable
+chain_success :nickel_wifi :autoconnect
+menu_item :main :電源 · 桌面模式 :cmd_output :8000:/bin/sh /mnt/onboard/.adds/inklife/power.sh desk
+chain_success :nickel_setting :enable:force_wifi
+chain_success :nickel_wifi :disable
+chain_success :nickel_wifi :enable
+chain_success :nickel_wifi :autoconnect

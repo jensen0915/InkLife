@@ -1,5 +1,5 @@
 const fs=require('node:fs'), path=require('node:path'), http=require('node:http');
-const pages={weather:require('./weather'),photos:require('./photos'),news:require('./news')};
+const pages={weather:require('./weather'),photos:require('./photos'),news:require('./news'),life:require('./life')};
 const folder=path.join(__dirname,'photos');
 fs.mkdirSync(folder,{recursive:true});
 function pictures(){
@@ -18,6 +18,7 @@ const server=http.createServer(async(req,res)=>{
    return await require('./sleep-api.cjs')(req,res,url,send);
  }
  if(url==='/')return send(fs.readFileSync(path.join(__dirname,'index.html')),'text/html; charset=utf-8');
+ if(url==='/pet-art.js')return send(fs.readFileSync(path.join(__dirname,'pet-art.js')),'application/javascript');
  if(url==='/pages.js')return send(Object.keys(pages).map(k=>'clients.'+k+'=('+pages[k].client.toString()+');').join('\n'),'application/javascript');
  if(url==='/api/photos')return send(JSON.stringify(pictures().map(n=>'/photo/'+encodeURIComponent(n))));
  if(url.startsWith('/photo/')){

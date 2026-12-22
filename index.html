@@ -16,7 +16,7 @@ header h1{float:left;font-size:1.45em;line-height:1.12}
 header span{float:right;font-size:.72em;line-height:2.2;letter-spacing:.14em}
 nav{display:block;margin:0 0 .48em;white-space:nowrap}
 button{border:1px solid;background:#fff;color:inherit;font:inherit;line-height:1.18;padding:.27em .66em;cursor:pointer}
-nav button{display:inline-block;width:25%;padding:.46em 0;font-weight:bold;border:0;border-bottom:1px solid;vertical-align:top}
+nav button{display:inline-block;width:20%;padding:.46em 0;font-weight:bold;border:0;border-bottom:1px solid;vertical-align:top}
 nav .on,td[aria-current]{background:#171717;color:#fff}
 .clock{display:block;text-align:center;padding:.2em 0 .5em}
 time{display:block;font-size:3em;font-weight:bold;line-height:1;letter-spacing:-.05em}
@@ -33,31 +33,87 @@ td small{display:block;font-size:.7em;font-weight:normal;line-height:1.05}
 .pet{display:block;position:relative;border:1px solid;padding:.4em 5.85em .4em .55em;margin-top:.36em;min-height:4.5em}
 .pet p{margin:.14em 0 .25em;font-size:.92em;line-height:1.15}
 .pet-controls{white-space:nowrap}
-.pet-controls button + button{margin-left:.22em}
+.pet-controls button{padding:.25em .35em}
+.pet-controls button + button{margin-left:.18em}
 #pet-art{position:absolute;right:.35em;top:.35em;width:4.85em;height:auto;image-rendering:pixelated}
+.pet-title{overflow:hidden;white-space:nowrap}
+.pet-title h2{overflow:hidden;text-overflow:ellipsis;font-size:1.1em}
+.pet-title button{float:right;margin-left:.35em;padding:.13em .35em;font-size:.76em}
+.pet-room{display:none;border-top:1px solid;padding-top:.34em}
+.room-header{overflow:hidden;margin-bottom:.45em}
+.room-header h2{float:left;padding-top:.25em}
+.room-header button{float:right}
+.room-main{overflow:hidden;min-height:9em}
+.room-main #pet-art{position:static;float:left;width:12em;height:9em;margin-right:.65em}
+.room-settings{overflow:hidden}
+.room-settings label{display:block;font-size:.85em;margin-bottom:.22em}
+.room-settings input{width:75%;border:1px solid;color:inherit;background:#fff;font:inherit;padding:.24em .3em}
+.room-settings button{padding:.24em .32em}
+.room-setting{display:block;width:100%;text-align:left;margin-top:.36em}
+.room-details{border-top:1px solid;margin-top:.38em;padding-top:.35em;font-size:.85em;line-height:1.45}
+.room-details p+p{margin-top:.22em}
+.pet.room-open{padding-right:.55em}
+.pet.room-open #open-pet-room{display:none}
+
+/* Keep the other four tabs at their own scale. */
+#home .row button{min-width:2.65em;padding:.4em}
+#home .pet-controls button{padding:.44em .57em;min-width:2.15em}
+#home .pet-title button{font-size:.94em;padding:.27em .55em}
+#home .pet-title h2{line-height:1.6}
+#home .pet{padding-right:8.3em;min-height:7em}
+#home .pet.room-open{padding-right:.55em}
+#home #pet-card #pet-art{width:7.3em;top:50%;margin-top:-2.74em}
+#home .room-main #pet-art{width:46%;height:auto;margin-right:3%}
+#home .room-settings input{width:68%;padding:.47em .25em}
+#home .room-settings button{padding:.47em .35em}
+#home #save-pet-name{width:30%;margin-left:2%}
+#home .room-details{font-size:.93em;padding:.55em 0;line-height:1.55}
+#home .room-header button{padding:.42em .65em}
+#home .pet-controls{margin-top:.4em}
+#home .room-open .pet-controls button{width:19%;margin:0 1% 0 0}
+#home .pet p:empty{display:none}
+#news,#weather,#life{word-wrap:break-word}
+#news .story small{display:block;font-size:.72em;line-height:1.45;color:#444;margin-bottom:.18em}
+#news .story{white-space:normal}
+#life .life-card{overflow:hidden}
+#life #life-title,#life #life-quote{line-height:1.45}
+#life #life-focus,#life #life-rest{width:48%}
+#life #life-start,#life #life-reset{min-width:4.5em}
+#life #life-edit-habits{min-height:2.35em}
+#weather table th,#weather table td{vertical-align:middle}
 footer{display:none}
 </style>
 </head>
 <body>
 <main>
 <header><h1>墨生活</h1><span>INKLIFE</span></header>
-<nav><button class="on">今日</button><button>天氣</button><button>相框</button><button>新聞</button></nav>
+<nav><button class="on">今日</button><button>天氣</button><button>相框</button><button>新聞</button><button>生活</button></nav>
 <div id="home"><section class="clock" aria-label="現在時間">
 <time id="clock">--:--</time><p id="date"></p>
 </section>
 <div class="panels">
-<section class="calendar" aria-label="月曆">
+<section class="calendar" id="calendar" aria-label="月曆">
 <div class="row"><button type="button" id="prev-month" aria-label="上個月">‹</button><h2 id="month" aria-live="polite"></h2><button type="button" id="next-month" aria-label="下個月">›</button></div>
 <table><thead><tr><th scope="col">日</th><th scope="col">一</th><th scope="col">二</th><th scope="col">三</th><th scope="col">四</th><th scope="col">五</th><th scope="col">六</th></tr></thead><tbody id="days"></tbody></table>
 </section>
-<section class="pet" aria-label="像素寵物">
-<div><h2 id="pet-name"></h2><p id="pet-status" role="status"></p><div class="pet-controls"><button type="button" id="prev-pet" aria-label="上一隻寵物">‹</button><button type="button" id="feed">餵食</button><button type="button" id="next-pet" aria-label="下一隻寵物">›</button></div></div>
-<canvas id="pet-art" width="16" height="13" role="img"></canvas>
+<section class="pet-room" id="pet-room" aria-label="寵物小屋">
+<div class="room-header"><h2>寵物小屋</h2><button type="button" id="close-pet-room">返回月曆</button></div>
+<div class="room-main" id="pet-room-main">
+<div id="pet-room-art"></div>
+<div class="room-settings"><label for="pet-rename">寵物名稱</label><input type="text" id="pet-rename" maxlength="12"><button type="button" id="save-pet-name">儲存</button>
+<button type="button" class="room-setting" id="pet-room-style"></button>
+<button type="button" class="room-setting" id="pet-furniture"></button>
+</div></div>
+<div class="room-details"><p id="pet-daily"></p><p id="pet-achievements"></p></div>
+</section>
+<section class="pet" aria-label="像素寵物" id="pet-card">
+<div><div class="pet-title"><button type="button" id="open-pet-room" aria-label="開啟寵物小屋">小屋</button><h2 id="pet-name"></h2></div><p id="pet-status" role="status"></p><p id="pet-dialogue"></p><div class="pet-controls"><button type="button" id="prev-pet" aria-label="上一隻寵物">‹</button><button type="button" id="feed">餵食</button><button type="button" id="clean-pet">清潔</button><button type="button" id="play-pet">陪玩</button><button type="button" id="next-pet" aria-label="下一隻寵物">›</button></div></div>
+<canvas id="pet-art" width="160" height="120" role="img"></canvas>
 </section>
 </div>
 <footer><span>今日的陪伴</span><span>時鐘 · 月曆 · 寵物</span></footer>
-</div><div id="weather" style="display:none"></div><div id="photos" style="display:none"></div><div id="news" style="display:none"></div></main>
-<script>var clients={};if(location.protocol!='file:')document.write('<script src="/pages.js?v=weekday1"><'+'/script>');</script>
+</div><div id="weather" style="display:none"></div><div id="photos" style="display:none"></div><div id="news" style="display:none"></div><div id="life" style="display:none"></div></main>
+<script src="/pet-art.js"></script><script>var clients={};if(location.protocol!='file:')document.write('<script src="/pages.js?v=life1"><'+'/script>');</script>
 <script>
 function get(id){return document.getElementById(id)}
 function fitViewport(){
@@ -66,7 +122,32 @@ function fitViewport(){
  document.body.style.fontSize=Math.max(8,Math.min(24,Math.min(width,height)/34))+'px';
  document.body.style.maxWidth=width>height*1.2?'720px':'none';
 }
+// Measure the visible panel after fonts, lunar rows or care status change.
+function fitHome(){
+ var home=get('home'),card=get('pet-card');
+ if(!home.offsetWidth)return;
+ var h=window.innerHeight||document.documentElement.clientHeight;
+ var limit=h-Math.max(9,h*.028)-home.getBoundingClientRect().top;
+ if(limit<150||document.activeElement===get('pet-rename'))return;
+ var table=get('calendar').querySelector('table');
+ table.style.height='';
+ var low=7,high=Math.min(48,home.offsetWidth/25.5),best=low;
+ var controls=card.querySelector('.pet-controls');
+ for(var i=0;i<7;i++){
+   var size=(low+high)/2;
+   home.style.fontSize=size+'px';
+   if(home.offsetHeight<=limit && controls.scrollWidth<=controls.clientWidth+1){
+     low=best=size;
+   }else high=size;
+ }
+ home.style.fontSize=best+'px';
+ var spare=Math.floor(limit-home.offsetHeight);
+ if(table.offsetHeight && spare>6)table.style.height=(table.offsetHeight+spare-4)+'px';
+}
 fitViewport();
+window.addEventListener('load',fitHome);
+window.addEventListener('resize',function(){setTimeout(fitHome,0)});
+get('pet-rename').addEventListener('blur',function(){setTimeout(fitHome,0)});
 window.addEventListener('resize',fitViewport);
 function inkGet(url,cb){
  var x=new XMLHttpRequest();
@@ -75,23 +156,57 @@ function inkGet(url,cb){
  if(x.status!==200)return cb(Error('offline'));cb(null,data)};
  x.onerror=x.ontimeout=function(){cb(Error('offline'))};x.send();
 }
-var names=['home','weather','photos','news'],tabs=document.querySelectorAll('nav button'),active=0,views={};
+var names=['home','weather','photos','news','life'],tabs=document.querySelectorAll('nav button'),active=0,views={};
+// Measure again when remote content replaces the loading message.
+function fitTab(root){
+ if(!root||!root.offsetWidth||!/^(weather|news|life)$/.test(root.id))return;
+ if(root.id==='life'&&document.activeElement.tagName==='INPUT')return;
+ var height=window.innerHeight||document.documentElement.clientHeight;
+ var limit=Math.floor(height-root.getBoundingClientRect().top-window.pageYOffset-Math.max(10,height*.032));
+ if(limit<150)return;
+ var table=root.querySelector('table'),stories=root.querySelectorAll('.story');
+ var cards=root.querySelectorAll('.life-card'),i;
+ if(table)table.style.height='';
+ for(i=0;i<stories.length;i++)stories[i].style.minHeight='';
+ for(i=0;i<cards.length;i++)cards[i].style.padding='';
+ var low=8,high=Math.min(50,root.offsetWidth/(table?25:21)),best=low;
+ for(i=0;i<8;i++){
+   var size=(low+high)/2;
+   root.style.fontSize=size+'px';
+   if(root.offsetHeight<=limit && root.scrollWidth<=root.clientWidth+1)low=best=size;
+   else high=size;
+ }
+ root.style.fontSize=best+'px';
+ var spare=limit-root.offsetHeight-5;
+ if(spare<6)return;
+ if(table)table.style.height=(table.offsetHeight+spare)+'px';
+ if(stories.length>=2){
+   var extra=Math.min(best*4,Math.floor(spare/stories.length));
+   for(i=0;i<stories.length;i++)stories[i].style.minHeight=(stories[i].offsetHeight+extra)+'px';
+ }
+ if(cards.length&&cards[0].offsetHeight){
+   var pad=Math.floor(best*.65+spare/(2*cards.length));
+   for(i=0;i<cards.length;i++)cards[i].style.padding=pad+'px 0';
+ }
+}
+window.addEventListener('resize',function(){setTimeout(function(){fitTab(get(names[active]))},0)});
 function show(i){
- i=(i+4)%4;
+ i=(i+names.length)%names.length;
  var prev=views[names[active]];
  if(prev&&prev.deactivate)prev.deactivate();
  active=i;
  names.forEach(function(n,j){get(n).style.display=j===i?'block':'none';tabs[j].className=j===i?'on':''});
  var name=names[i],root=get(name);
  if(i&&!views[name]){
- if(!clients[name]){root.textContent='請先在 InkLife 資料夾執行 node server.js，再開啟 http://127.0.0.1:8787';return}
+ if(!clients[name]){root.textContent='載入失敗，請重新開啟 InkLife。';return}
  views[name]=clients[name](root)||{};
  }
  if(views[name]&&views[name].activate)views[name].activate();
- window.scrollTo(0,0);
+ window.scrollTo(0,0);if(!i)fitHome();else fitTab(root);
 }
 names.forEach(function(n,i){tabs[i].onclick=function(){show(i)}});
 document.addEventListener('keydown',function(e){
+ if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
  if(e.keyCode===33||e.keyCode===34){e.preventDefault();show(active+(e.keyCode===33?-1:1))}
 });
 function addLunar(y,m){
@@ -103,7 +218,7 @@ function addLunar(y,m){
  var v=list[d-1],a=document.createElement('small'),num=parseInt(v.split('月').pop(),10);
  a.textContent=num===1?v.split('月')[0]+'月':num===10?'初十':num===20?'二十':num===30?'三十':['初','十','廿'][Math.floor(num/10)]+'一二三四五六七八九'[num%10-1];
  cells[i].appendChild(a);
- }}
+ }fitHome();}
  if(location.protocol==='file:'){
  try{var fmt=new Intl.DateTimeFormat('zh-TW-u-ca-chinese',{month:'long',day:'numeric'}),l=[];
  for(var i=1;i<=31;i++)l.push(fmt.format(new Date(y,m,i,12)));apply(l)}catch(e){}
@@ -130,7 +245,7 @@ function drawCalendar() {
     }
     rows.appendChild(row);
   }
-  get('days').innerHTML='';get('days').appendChild(rows);addLunar(year,month);
+  get('days').innerHTML='';get('days').appendChild(rows);addLunar(year,month);fitHome();
 }
 function moveMonth(amount) {
   var next = new Date(year, month + amount, 1);
@@ -158,35 +273,200 @@ var pets = [
   {name:'白豆 · 小兔', mood:'豎起耳朵聽聲音。', art:['....##...##.....','....##...##.....','....##...##.....','....##...##.....','...#########....','..##.......##...','..#..#...#..#...','..#....#....#...','...#########....','....#.....#.....','...##.....##....','...#########....']},
   {name:'圓餅 · 小鳥', mood:'正在抖抖翅膀。', art:['.......##.......','......##........','.....######.....','....##....##....','....#....#.###..','....#.......#...','...##......##...','..##..###...#...','....#.....##....','.....######.....','......#.#.......','.....##.##......']}
 ];
+var petStorageKey = 'inklife-pets-v1';
 var selected = 0;
-var portions = pets.map(function(){return 0});
+var roomNames = ['原木','星空','花園'];
+var furnitureNames = ['小窩','書架','盆栽'];
+var care = pets.map(function(pet){
+  return {food:3,clean:3,mood:3,meals:0,growth:0,updated:Date.now(),
+    name:pet.name.split(' · ')[0],room:0,furniture:0,day:'',daily:0,completedDays:0};
+});
+function petNumber(value, fallback, max) {
+  return typeof value === 'number' && isFinite(value) && value >= 0 ? Math.min(max, Math.floor(value)) : fallback;
+}
+try {
+  var savedPets = JSON.parse(localStorage.getItem(petStorageKey));
+  if (savedPets) {
+    selected = petNumber(savedPets.selected, 0, pets.length - 1);
+    if (savedPets.care && savedPets.care.length === pets.length) {
+      care = care.map(function(defaults,i){
+        var saved = savedPets.care[i] || {};
+        var limits = {food:5,clean:5,mood:5,meals:999999,growth:999999,updated:Date.now(),
+          room:roomNames.length-1,furniture:furnitureNames.length-1,daily:7,completedDays:999999};
+        Object.keys(limits).forEach(function(key){
+          defaults[key] = petNumber(saved[key], defaults[key], limits[key]);
+        });
+        if (typeof saved.name === 'string' && saved.name.trim()) defaults.name = saved.name.trim().slice(0,12);
+        if (typeof saved.day === 'string') defaults.day = saved.day;
+        return defaults;
+      });
+    }
+  }
+} catch(e) {}
+function savePets() {
+  try {localStorage.setItem(petStorageKey, JSON.stringify({selected:selected,care:care}))} catch(e) {}
+}
+function localPetDay(now) {
+  return now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+}
+function resetDailyCare(state, now) {
+  var day = localPetDay(now);
+  if (state.day === day) return;
+  state.day = day;
+  state.daily = 0;
+  savePets();
+}
+window.petProfile = function(){
+  var state = care[selected];
+  return {index:selected,name:state.name,room:state.room,furniture:state.furniture,
+    growth:state.growth,food:state.food,clean:state.clean,mood:state.mood};
+};
+function agePet(state, now) {
+  var interval = 4 * 60 * 60 * 1000;
+  var elapsed = Math.floor((now - state.updated) / interval);
+  if (elapsed < 1) return;
+  state.food = Math.max(0,state.food - elapsed);
+  state.clean = Math.max(0,state.clean - elapsed);
+  state.mood = Math.max(0,state.mood - elapsed);
+  state.updated += elapsed * interval;
+  savePets();
+}
+function petDialogue(pet, state, now, asleep) {
+  if (asleep) return '晚安，夢裡見。';
+  var weather = window.inkWeather;
+  if (weather && typeof weather.code === 'number') {
+    if (weather.code >= 95) return '外面打雷了，陪陪我吧。';
+    if (weather.code >= 51) return '今天適合待在家。';
+    if (weather.temperature >= 30) return '好熱，找個陰涼處吧。';
+    if (weather.temperature <= 15) return '有點冷，記得保暖。';
+  }
+  if (!state.food) return '肚子餓了。';
+  if (!state.clean) return '想洗個澡。';
+  if (!state.mood) return '陪我玩一下吧。';
+  var messages = [pet.mood,'今天也一起慢慢來。','有你在真好。','想陪你看書。','一起休息一下吧。'];
+  var day = Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) / 86400000);
+  return messages[(day + selected) % messages.length];
+}
 var canvas = get('pet-art');
 var ink = canvas.getContext('2d');
+var lastPetFrame = '';
+var roomOpen = false;
+var dailyActions = {food:1,clean:2,mood:4};
+function dailyStatus(state) {
+  return '今日任務　'+['餵食','清潔','陪玩'].map(function(label,index){
+    return label+(state.daily & (1<<index) ? ' ✓' : ' ○');
+  }).join('　') + (state.daily===7?'　全部完成':'');
+}
+function achievementStatus(state) {
+  var awards = [];
+  if (state.meals > 0) awards.push('第一餐');
+  if (state.completedDays > 0) awards.push('照顧達人');
+  if (state.growth >= 8) awards.push('初次成長');
+  if (state.growth >= 20) awards.push('長大囉');
+  return '永久成就 '+awards.length+'/4　'+(awards.length?awards.join(' · '):'尚未取得')+
+    '｜完整照顧 '+state.completedDays+' 天';
+}
+function updateRoom(state) {
+  get('pet-room-style').textContent = '背景　'+roomNames[state.room]+' ›';
+  get('pet-furniture').textContent = '家具　'+furnitureNames[state.furniture]+' ›';
+  get('pet-daily').textContent = dailyStatus(state);
+  get('pet-achievements').textContent = achievementStatus(state);
+}
 function drawPet() {
-  var pet = pets[selected], count = portions[selected];
-  get('pet-name').textContent = pet.name;
-  get('pet-status').textContent = count ? '吃了 ' + count + ' 份點心，心情很好。' : pet.mood;
-  canvas.setAttribute('aria-label', pet.name + '的像素圖');
-  ink.clearRect(0, 0, canvas.width, canvas.height);
-  ink.fillStyle = '#171717';
-  pet.art.forEach(function(row,y){row.split('').forEach(function(pixel,x){
-    if (pixel === '#') ink.fillRect(x, y + 1, 1, 1);
-  })});
-  if (count) [[12,0],[14,0],[12,1],[13,1],[14,1],[13,2]].forEach(function(pt){ink.fillRect(pt[0],pt[1],1,1)});
+  var pet = pets[selected], state = care[selected], now = new Date();
+  care.forEach(function(item){agePet(item,now.getTime());resetDailyCare(item,now)});
+  var asleep = now.getHours() >= 22 || now.getHours() < 6;
+  var stage = state.growth >= 20 ? '成長期' : state.growth >= 8 ? '幼年期' : '初生期';
+  var name = state.name + ' · ' + pet.name.split(' · ')[1] + ' · ' + stage;
+  var status = '餵食 ' + state.meals + '｜飽 ' + state.food + '｜潔 ' + state.clean + '｜心 ' + state.mood + '｜成長 ' + state.growth;
+  var dialogue = petDialogue(pet,state,now,asleep);
+  var frame = [selected,name,status,dialogue,asleep,state.room,state.furniture,state.day,
+    state.daily,state.completedDays].join('|');
+  if (frame === lastPetFrame) return;
+  lastPetFrame = frame;
+  get('pet-name').textContent = name;
+  get('pet-status').textContent = status;
+  get('pet-dialogue').textContent = dialogue;
+  canvas.setAttribute('aria-label', state.name + (asleep ? '正在睡覺' : '的像素圖'));
+  updateRoom(state);
+  if (typeof window.paintPet === 'function') {
+    window.paintPet(canvas,selected,window.petProfile(),asleep);
+  } else {
+    ink.clearRect(0,0,canvas.width,canvas.height);
+    ink.fillStyle = '#171717';
+    pet.art.forEach(function(row,y){row.split('').forEach(function(pixel,x){
+      if (pixel === '#') ink.fillRect(8+x*9,5+y*9,9,9);
+    })});
+    var symbol = asleep ? [[12,0],[13,0],[14,0],[13,1],[12,2],[13,2],[14,2]] :
+      state.mood >= 4 ? [[12,0],[14,0],[12,1],[13,1],[14,1],[13,2]] : [];
+    symbol.forEach(function(pt){ink.fillRect(8+pt[0]*9,pt[1]*9,9,9)});
+  }
+  fitHome();
+  if (typeof window.onPetChanged === 'function') window.onPetChanged();
+}
+function setRoomOpen(open) {
+  roomOpen = open;
+  get('calendar').style.display = open ? 'none' : 'block';
+  get('pet-room').style.display = open ? 'block' : 'none';
+  get('pet-card').className = open ? 'pet room-open' : 'pet';
+  if (open) {
+    get('pet-room-art').appendChild(canvas);
+    get('pet-rename').value = care[selected].name;
+    updateRoom(care[selected]);
+  } else {
+    get('pet-card').appendChild(canvas);
+  }
+  fitHome();
+}
+function savePetName() {
+  var field = get('pet-rename');
+  var name = field.value.trim().slice(0,12);
+  if (!name) {field.value=care[selected].name;return}
+  care[selected].name = name;
+  field.value = name;
+  savePets();
+  drawPet();
+}
+function cycleRoomOption(kind, choices) {
+  var state = care[selected];
+  state[kind] = (state[kind]+1)%choices.length;
+  savePets();
+  drawPet();
 }
 function movePet(amount) {
   selected = (selected + amount + pets.length) % pets.length;
+  savePets();
+  if (roomOpen) get('pet-rename').value = care[selected].name;
   drawPet();
 }
+function careForPet(kind) {
+  var state = care[selected];
+  agePet(state,Date.now());
+  resetDailyCare(state,new Date());
+  state[kind] = Math.min(5,state[kind] + 1);
+  if (kind === 'food') state.meals++;
+  state.growth++;
+  var before = state.daily;
+  state.daily |= dailyActions[kind];
+  if (before !== 7 && state.daily === 7) state.completedDays++;
+  savePets();
+  drawPet();
+}
+window.refreshPet = drawPet;
+get('open-pet-room').addEventListener('click',function(){setRoomOpen(true)});
+get('close-pet-room').addEventListener('click',function(){setRoomOpen(false)});
+get('save-pet-name').addEventListener('click',savePetName);
+get('pet-room-style').addEventListener('click',function(){cycleRoomOption('room',roomNames)});
+get('pet-furniture').addEventListener('click',function(){cycleRoomOption('furniture',furnitureNames)});
 get('prev-month').addEventListener('click', function(){moveMonth(-1)});
 get('next-month').addEventListener('click', function(){moveMonth(1)});
 get('prev-pet').addEventListener('click', function(){movePet(-1)});
 get('next-pet').addEventListener('click', function(){movePet(1)});
-get('feed').addEventListener('click', function(){
-  portions[selected]++;
-  drawPet();
-});
+get('feed').addEventListener('click', function(){careForPet('food')});
+get('clean-pet').addEventListener('click', function(){careForPet('clean')});
+get('play-pet').addEventListener('click', function(){careForPet('mood')});
 document.addEventListener('keydown', function(event){
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
@@ -195,7 +475,10 @@ document.addEventListener('keydown', function(event){
 });
 tick();
 drawPet();
-setInterval(tick, 10000);
+if(location.search==='?room=1')setRoomOpen(true);
+var landing=names.indexOf(location.search.slice(1));
+if(landing>0)show(landing);
+setInterval(function(){tick();drawPet()}, 10000);
 </script>
 </body>
 </html>

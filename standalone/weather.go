@@ -81,6 +81,12 @@ func chooseCity(name string) bool {
 }
 
 func weatherData() ([]byte, error) {
+	return refreshWeather(false)
+}
+
+// Weather requests already fetch from the network on every attempt. A
+// scheduled refresh also needs to know if the fresh cache could be persisted.
+func refreshWeather(requirePersistence bool) ([]byte, error) {
 	weatherPreferenceMu.Lock()
 	pref, _ := os.ReadFile(filepath.Join(dataDir, "city.txt"))
 	weatherPreferenceMu.Unlock()
@@ -112,8 +118,11 @@ func weatherData() ([]byte, error) {
 		}
 		weatherCacheMu.Lock()
 		weatherLastSuccess[key] = result
-		_ = saveFile(cacheFile, data)
+		saveErr := saveFile(cacheFile, data)
 		weatherCacheMu.Unlock()
+		if requirePersistence && saveErr != nil {
+			return data, saveErr
+		}
 		return data, nil
 	}
 

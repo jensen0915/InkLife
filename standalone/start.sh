@@ -11,6 +11,12 @@ if [ "${1:-}" = stop ]; then
   fi
   exit 0
 fi
+# Nickel can leave loopback unconfigured even while Wi-Fi is connected.
+if ! ifconfig lo | grep -q '127[.]0[.]0[.]1'; then
+  ifconfig lo 127.0.0.1 netmask 255.0.0.0 up
+else
+  ifconfig lo up
+fi
 healthy && exit 0
 grep -q ' /mnt/onboard vfat rw' /proc/mounts || exit 1
 cd /tmp

@@ -164,6 +164,27 @@
         {name:'圓餅', subtitle:'小鳥', art:['.......##.......','......##........','.....######.....','....##....##....','....#....#.###..','....#.......#...','...##......##...','..##..###...#...','....#.....##....','.....######.....','......#.#.......','.....##.##......']}
       ];
       var animal = pets[Number(opts.pet)] || pets[0];
+      if (opts.petProfile && window.paintPet) {
+        var profile = opts.petProfile;
+        var index = profile.index === undefined ? Number(opts.pet) || 0 : Number(profile.index);
+        animal = pets[index] || pets[0];
+        var stage = profile.growth >= 20 ? '成長期' : profile.growth >= 8 ? '幼年期' : '初生期';
+        var sprite = document.createElement('canvas');
+        sprite.width = 160;
+        sprite.height = 120;
+        window.paintPet(sprite, index, profile, true);
+        heading(profile.name || animal.name, animal.subtitle + ' · ' + stage);
+        ink.imageSmoothingEnabled = false;
+        ink.mozImageSmoothingEnabled = false;
+        ink.webkitImageSmoothingEnabled = false;
+        ink.drawImage(sprite, (W - 1120) / 2, 360, 1120, 840);
+        text('正在睡覺', L, 1268, 46, 600, 'left', serif);
+        text('成長 ' + (Number(profile.growth) || 0), R, 1268, 37, 500, 'right');
+        text('飽足 ' + (Number(profile.food) || 0) + '　清潔 ' + (Number(profile.clean) || 0) + '　心情 ' + (Number(profile.mood) || 0), L, 1327, 36, 400);
+        wrap(opts.caption || '陪你度過每一個安靜的時刻', L, 1420, R - L, 42, 50, 2, 400);
+        footer();
+        return;
+      }
       heading(animal.name, animal.subtitle);
       var size = 50, top = 470, left = (W - size * 16) / 2;
       animal.art.forEach(function (row, y) {

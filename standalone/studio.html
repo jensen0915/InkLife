@@ -21,7 +21,13 @@ canvas{width:100%;height:auto;display:block}
 label{display:block;font-weight:600;margin-top:.4em}
 select,input,button{font:inherit;color:inherit;-webkit-box-sizing:border-box;box-sizing:border-box}
 select,input[type=text]{width:100%;padding:.42em .4em;background:#fff;border:1px solid;margin:.25em 0}
-input[type=checkbox]{vertical-align:middle;margin:.1em .25em .2em 0}
+.choice{position:relative;cursor:pointer}
+.choice input{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;margin:0;z-index:1;cursor:pointer}
+.choice span{display:block;text-align:center;border:1px solid #333;line-height:3em;white-space:nowrap}
+.choice span:before{content:"";display:inline-block;width:1.1em;height:1.1em;border:2px solid #222;vertical-align:middle;margin-right:.45em}
+.choice input:checked+span{background:#111;color:white;font-weight:bold}
+.choice input:checked+span:before{width:.65em;height:1.28em;border:solid white;border-width:0 .26em .26em 0;margin:-.42em .78em 0 .12em;-webkit-transform:rotate(45deg);transform:rotate(45deg)}
+.choice input:focus+span{outline:1px dotted #555;outline-offset:2px}
 button{background:#fff;border:1px solid;padding:.42em .3em;text-align:center;cursor:pointer}
 button:disabled{opacity:.4}
 #install{display:block;width:100%;background:#171717;color:#fff;font-weight:bold;margin:.5em 0 .3em}
@@ -29,6 +35,8 @@ button:disabled{opacity:.4}
 .actions button+button{float:right}
 #status{border-top:1px solid;padding:.4em 0;margin:.6em 0 0;min-height:2em;font-size:.9em;word-wrap:break-word}
 .note{margin:.2em 0 0;font-size:.82em;color:#555}
+#themes{margin:.4em 0;border:1px solid #999;padding:.3em .4em}
+#themes label{display:inline-block;width:47%;font-weight:normal;margin:.25em 0}
 </style>
 </head>
 <body>
@@ -37,10 +45,24 @@ button:disabled{opacity:.4}
   <div class="preview">
     <div class="frame"><canvas id="preview" width="1264" height="1680" role="img" aria-label="休眠畫面預覽"></canvas></div>
     <p>休眠畫面預覽</p>
-    <p>1264 × 1680</p>
+        <div id="themes" style="display:none">
+      <label class="choice"><input type="checkbox" id="theme-calendar"><span>月曆</span></label>
+      <label class="choice"><input type="checkbox" id="theme-weather"><span>天氣</span></label>
+      <label class="choice"><input type="checkbox" id="theme-news"><span>新聞</span></label>
+      <label class="choice"><input type="checkbox" id="theme-pet"><span>寵物</span></label>
+      <label class="choice"><input type="checkbox" id="theme-photo"><span>相片</span></label>
+      <p class="note" id="themeNote">至少選擇兩個主題，依上方順序輪播。</p>
+    </div>
   </div>
   <div class="panel">
-    <label for="mode" style="margin-top:0">顯示內容</label>
+    <label for="rotation" style="margin-top:0">休眠顯示方式</label>
+    <select id="rotation">
+      <option value="fixed">固定畫面</option>
+      <option value="ordered">每次休眠依序輪播</option>
+      <option value="random">每次休眠隨機輪播</option>
+    </select>
+
+    <label for="mode" id="modeLabel">顯示內容</label>
     <select id="mode">
       <option value="calendar">月曆</option>
       <option value="weather">天氣</option>
@@ -50,13 +72,13 @@ button:disabled{opacity:.4}
     </select>
     <div id="petGroup" style="display:none">
       <label for="pet">寵物</label>
-      <select id="pet"><option value="0">墨球 · 小貓</option><option value="1">白豆 · 小兔</option><option value="2">圓餅 · 小鳥</option></select>
+      <select id="pet"><option value="-1">跟隨目前寵物</option><option value="0">墨球 · 小貓</option><option value="1">白豆 · 小兔</option><option value="2">圓餅 · 小鳥</option></select>
     </div>
     <div id="photoGroup" style="display:none">
       <label for="photo">相片庫</label>
       <select id="photo"><option value="">內建山景</option></select>
     </div>
-    <label for="date"><input id="date" type="checkbox" checked>顯示日期</label>
+    <label class="choice"><input id="date" type="checkbox" checked><span>顯示日期</span></label>
     <label for="caption">自訂文字（選填）</label>
     <input id="caption" type="text" maxlength="40" placeholder="慢慢讀，慢慢生活">
     <button id="install" type="button" disabled>套用到 Kobo</button>
@@ -64,29 +86,45 @@ button:disabled{opacity:.4}
   </div>
 </div>
 <div id="status" role="status" aria-live="polite">正在準備預覽…</div>
-<p class="note">休眠圖片為靜態，更新資料後請重新套用。</p>
-<script src="/sleep-art.js"></script>
+<p class="note">「跟隨目前寵物」會在照顧後同步，定時循環可更新天氣、新聞和月曆。輪播時，喚醒後會備妥下次休眠的畫面。</p>
+<script src="/pet-art.js"></script><script src="/sleep-art.js"></script>
 <script>
 (function () {
   'use strict';
   var token = '__SLEEP_TOKEN__';
   function el(id) { return document.getElementById(id); }
   var preview = el('preview'), revision = 0, rendered = -1, busy = false, timer;
-  var fields = ['mode','pet','photo','date','caption','refresh','remove'];
+  var fields = ['rotation','mode','pet','photo','date','caption','refresh','remove'];
   var cache = {}, saved = {};
   try { saved = JSON.parse(localStorage.getItem('inklife.sleep.settings') || '{}') || {}; } catch (e) {}
   var modes = ['calendar','weather','news','pet','photo'];
+  modes.forEach(function (mode) { fields.push('theme-' + mode); });
   if (modes.indexOf(saved.mode) >= 0) el('mode').value = saved.mode;
   if (typeof saved.date === 'boolean') el('date').checked = saved.date;
-  if ([0,1,2].indexOf(Number(saved.pet)) >= 0) el('pet').value = String(saved.pet);
+  if ([-1,0,1,2].indexOf(Number(saved.pet)) >= 0) el('pet').value = String(saved.pet);
   if (typeof saved.caption === 'string') el('caption').value = saved.caption.slice(0,40);
 
   function message(text) { el('status').textContent = text; }
+  function selectedThemes() {
+    return modes.filter(function (mode) { return el('theme-' + mode).checked; });
+  }
+  function rotationUI() {
+    var mode = el('rotation').value;
+    el('themes').style.display = mode === 'fixed' ? 'none' : 'block';
+    el('modeLabel').textContent = mode === 'fixed' ? '顯示內容' : '預覽主題';
+    el('themeNote').textContent = mode === 'random' ? '至少選擇兩個主題，隨機輪播。' : '至少選擇兩個主題，依上方順序輪播。';
+    el('install').disabled = busy || (mode === 'fixed' ? rendered !== revision : selectedThemes().length < 2);
+  }
   function state() {
     var opts = {mode:el('mode').value,date:el('date').checked,pet:Number(el('pet').value),photo:el('photo').value,caption:el('caption').value};
     el('petGroup').style.display = opts.mode === 'pet' ? 'block' : 'none';
     el('photoGroup').style.display = opts.mode === 'photo' ? 'block' : 'none';
     try { localStorage.setItem('inklife.sleep.settings',JSON.stringify(opts)); } catch (e) {}
+    if(opts.pet===-1){
+      try {opts.petProfile=JSON.parse(localStorage.getItem('inklife.activePet'));} catch(e){}
+      if(!opts.petProfile) opts.petProfile={index:0,name:'墨球',room:0,furniture:0,growth:0,food:3,clean:3,mood:3};
+      opts.pet=opts.petProfile.index;
+    }
     return opts;
   }
 
@@ -99,6 +137,7 @@ button:disabled{opacity:.4}
     xhr.open(method,url,true);
     if (method === 'POST') {
       xhr.setRequestHeader('X-InkLife',token);
+      if(url==='/api/sleep/install')xhr.setRequestHeader('X-InkLife-Theme',el('mode').value);
       if (body) xhr.setRequestHeader('Content-Type','text/plain');
     }
     xhr.onreadystatechange = function () {
@@ -118,7 +157,7 @@ button:disabled{opacity:.4}
   function controls(disabled) {
     busy = disabled;
     for (var i = 0; i < fields.length; i++) el(fields[i]).disabled = disabled;
-    el('install').disabled = disabled || rendered !== revision;
+    rotationUI();
   }
 
   function draw(id, opts, data) {
@@ -132,8 +171,8 @@ button:disabled{opacity:.4}
       if (error) { message('預覽失敗：' + (error.message || error)); return; }
       preview.getContext('2d').drawImage(buffer,0,0);
       rendered = id;
-      el('install').disabled = false;
-      message(data[opts.mode] && data[opts.mode].stale ? '使用快取資料，請確認再套用。' : '預覽已更新，可套用到 Kobo。');
+      rotationUI();
+      message(data[opts.mode] && data[opts.mode].stale ? '使用快取資料，請確認再套用。' : (el('rotation').value !== 'fixed' && selectedThemes().length < 2 ? '請至少選擇兩個輪播主題。' : '預覽已更新，可套用到 Kobo。'));
     }
     try {
       var result = window.drawSleep(buffer,opts,data,done);
@@ -163,7 +202,7 @@ button:disabled{opacity:.4}
   function schedule(reload) {
     if (busy) return;
     var id = ++revision;
-    el('install').disabled = true;
+    rotationUI();
     state();
     clearTimeout(timer);
     timer = setTimeout(function () { render(reload,id); },100);
@@ -173,14 +212,76 @@ button:disabled{opacity:.4}
     el(id).onchange = function () { schedule(false); };
   });
   el('caption').oninput = function () { schedule(false); };
+  el('rotation').onchange = rotationUI;
+  modes.forEach(function (mode) { el('theme-' + mode).onchange = rotationUI; });
   el('refresh').onclick = function () { schedule(true); };
+
+  function installRotation(mode, themes) {
+    var opts = state(), items = [], now = new Date().toISOString(), stale = false;
+    var buffer = document.createElement('canvas');
+    function finish(err) {
+      buffer.width = buffer.height = 1;
+      controls(false);
+      message(err || (stale ? '已套用休眠輪播，部分主題使用快取資料。' : '已套用休眠輪播。'));
+    }
+    function stageNext() {
+      if (items.length === themes.length) {
+        message('正在套用休眠輪播…');
+        return request('POST','/api/sleep/rotation',JSON.stringify({mode:mode,items:items,pet:opts.petProfile && themes.indexOf('pet')>=0?{date:opts.date,caption:opts.caption}:null}),finish);
+      }
+      var theme = themes[items.length], data = {now:now};
+      opts.mode = theme;
+      message('正在準備休眠畫面（' + (items.length + 1) + '/' + themes.length + '）…');
+      function renderTheme() {
+        var completed = false;
+        function done(error) {
+          if (completed) return;
+          completed = true;
+          if (error) return finish('產生輪播畫面失敗：' + (error.message || error));
+          var body;
+          try { body = buffer.toDataURL('image/png'); }
+          catch (e) { return finish('無法產生休眠圖片。'); }
+          request('POST','/api/sleep/stage/' + theme,body,function (err,result) {
+            body = null;
+            if (err) return finish(err);
+            if (!result || typeof result.hash !== 'string' || !result.hash) return finish('伺服器未回傳圖片識別碼。');
+            items.push({id:theme,hash:result.hash});
+            stageNext();
+          });
+        }
+        try {
+          var result = window.drawSleep(buffer,opts,data,done);
+          if (result && typeof result.then === 'function') result.then(function () { done(); },done);
+        } catch (e) { done(e); }
+      }
+      if (theme !== 'weather' && theme !== 'news') return renderTheme();
+      request('GET','/api/' + theme,null,function (err,report) {
+        if (err) return finish(err);
+        if (!report || (theme === 'weather' ? !report.current : !report.items || !report.items.length)) return finish('目前無法取得輪播資料，請稍後再試。');
+        data[theme] = report;
+        stale = stale || !!report.stale;
+        renderTheme();
+      });
+    }
+    controls(true);
+    stageNext();
+  }
+
   el('install').onclick = function () {
-    if (busy || rendered !== revision) return;
+    if (busy) return;
+    var mode = el('rotation').value, themes = selectedThemes();
+    if (mode !== 'fixed') {
+      if (themes.length >= 2) installRotation(mode,themes);
+      return;
+    }
+    if (rendered !== revision) return;
     controls(true); message('正在寫入休眠畫面…');
     var body;
     try { body = preview.toDataURL('image/png'); }
     catch (e) { message('無法產生休眠圖片。'); controls(false); return; }
-    request('POST','/api/sleep/install',body,function (err) {
+    var opts=state();
+    var url=opts.mode==='pet' && opts.petProfile ? '/api/sleep/link-pet?options='+encodeURIComponent(JSON.stringify({date:opts.date,caption:opts.caption})) : '/api/sleep/install';
+    request('POST',url,body,function (err) {
       controls(false); message(err || '已套用休眠畫面。');
     });
   };
@@ -188,6 +289,7 @@ button:disabled{opacity:.4}
     if (busy || !confirm('要還原 Kobo 原有的休眠畫面嗎？')) return;
     controls(true); message('正在還原休眠畫面…');
     request('POST','/api/sleep/remove',null,function (err) {
+      if (!err) el('rotation').value = 'fixed';
       controls(false); message(err || '已還原休眠畫面。');
     });
   };
@@ -205,7 +307,15 @@ button:disabled{opacity:.4}
       });
       if (urls.indexOf(saved.photo) >= 0) el('photo').value = saved.photo;
     }
-    controls(false); schedule(false);
+    request('GET','/api/sleep/rotation',null,function (err,rotation) {
+      if (!err && rotation) {
+        if (rotation.mode === 'ordered' || rotation.mode === 'random') el('rotation').value = rotation.mode;
+        if (Array.isArray(rotation.items)) rotation.items.forEach(function (item) {
+          if (item && modes.indexOf(item.id) >= 0) el('theme-' + item.id).checked = true;
+        });
+      }
+      controls(false); schedule(false);
+    });
   });
 
   function fit() {

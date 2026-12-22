@@ -46,3 +46,15 @@ func TestStandalone(t *testing.T) {
 		t.Fatal("news")
 	}
 }
+
+func TestLocalHost(t *testing.T) {
+	for host, code := range map[string]int{"127.0.0.1": 200, "127.0.0.1:8787": 200, "localhost": 200, "example.org": 403, "127.0.0.1.example.org": 403, "127.0.0.1:9999": 403} {
+		r := httptest.NewRequest("GET", "/health", nil)
+		r.Host = host
+		w := httptest.NewRecorder()
+		serve(w, r)
+		if w.Code != code {
+			t.Fatal(host, w.Code)
+		}
+	}
+}

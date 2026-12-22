@@ -1,2 +1,6 @@
 standalone/start.sh text eol=lf
 standalone/inklife-local text eol=lf
+standalone/power.sh text eol=lf
+standalone/inklife-power text eol=lf
+standalone/cycle.sh text eol=lf
+standalone/inklife-cycle text eol=lf

@@ -136,6 +136,11 @@ exports.client = function (root) {
   };
   var status = add(root, 'p', '', 'margin:.18em 0;font-size:.83em;line-height:1.25');
   status.setAttribute('role', 'status');
+  var companion = add(root,'div','','display:flex;align-items:center;margin:.15em 0;font-size:.9em');
+  var portrait=add(companion,'canvas','','width:4em;height:3em;margin-right:.6em');portrait.width=160;portrait.height=120;
+  var greeting=add(companion,'span');
+  window.updateWeatherPet=function(){if(!window.petProfile || !window.paintPet)return;var p=window.petProfile(),h=new Date().getHours();window.paintPet(portrait,p.index,p,h>=22||h<6);greeting.textContent=p.name+' · '+document.getElementById('pet-dialogue').textContent;};
+  window.updateWeatherPet();
   var panel = add(root, 'div');
   var credit = add(root, 'div', '資料來源 ', 'margin-top:.24em;font-size:.8em');
   var source = add(credit, 'a', 'Open-Meteo', 'color:inherit');
@@ -158,6 +163,8 @@ exports.client = function (root) {
   function show(data) {
 
     var now = data.current;
+    window.inkWeather = now;
+    if (window.refreshPet) window.refreshPet(); window.updateWeatherPet();
     status.textContent = (data.stale ? '上次資料 ' : '資料時間 ') + now.time.replace('T', ' ');
     panel.textContent = '';
     var current = add(panel, 'p', '', 'margin:.12em 0 .3em;line-height:1.2');
@@ -183,7 +190,7 @@ exports.client = function (root) {
       var date = day.date.split('-');
       var row = add(body, 'tr');
       var weekday = '日一二三四五六'.charAt(new Date(Date.UTC(+date[0], +date[1]-1, +date[2])).getUTCDay());
-      cell(row, 'th', Number(date[1]) + '/' + Number(date[2]) + '（' + weekday + '）', 'left').scope = 'row';
+      cell(row, 'th', Number(date[1]) + '/' + Number(date[2]) + ' ' + weekday, 'left').scope = 'row';
       cell(row, 'td', condition(day.code), 'left');
       cell(row, 'td', measure(day.low, '°') + '/' + measure(day.high, '°'), 'right');
       cell(row, 'td', measure(day.rain, '%'), 'right');
@@ -204,9 +211,11 @@ exports.client = function (root) {
       }
       if (error || !data || data.error) {
         status.textContent = data && data.error || '暫時無法取得天氣資料。';
+        if(window.fitTab)window.fitTab(root);
         return;
       }
       show(data);
+      if(window.fitTab)window.fitTab(root);
     }
     if (typeof window.inkGet === 'function') {
       window.inkGet('/api/weather', finish);
