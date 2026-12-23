@@ -19,3 +19,4 @@ standalone/inklife.exe
 city.txt
 weather-*.json
 news-*.json
+battery-history.json

@@ -2,7 +2,7 @@ const fs=require('node:fs');
 fs.mkdirSync('web',{recursive:true});
 function read(n){return fs.readFileSync('../'+n,'utf8')}
 function put(n,v){fs.writeFileSync('web/'+n,v)}
-put('index.html',read('index.html').replace('<span>INKLIFE</span>','<span id="mode-label" style="float:left;margin-left:1em"></span><a href="/sleep" style="float:right;color:inherit;padding:.2em">休眠設定</a>').replace('</body>','<script src="/sleep-art.js"></script><script src="/pet-sync.js" data-key="__SLEEP_TOKEN__"></script><script>'+fs.readFileSync('power.js','utf8')+'</script></body>'));
+put('index.html',read('index.html').replace('<span>INKLIFE</span>','<span id="mode-label" style="float:left;margin-left:1em"></span><a href="/sleep" style="float:right;color:inherit;padding:.2em">休眠設定</a>').replace('</body>','<script src="/sleep-art.js"></script><script src="/pet-sync.js" data-key="__SLEEP_TOKEN__"></script><script>'+fs.readFileSync('battery.js','utf8')+'</script><script>'+fs.readFileSync('power.js','utf8')+'</script></body>'));
 put('pages.js',['weather','news','photos','life'].map(n=>'clients.'+n+'='+require('../'+n).client.toString().replace('button.onclick = refresh;', 'window.refreshForecast = refresh;button.onclick = refresh;').replace('function refreshNews() {','window.refreshHeadlines = refreshNews; function refreshNews() {')+';').join('\n'));
 let art=read('sleep-art.js').replace('async function (canvas, opts, data)','function (canvas, opts, data, done)')
 .replace('Array.from(String(value || \'\'))',"String(value || '').split('')")

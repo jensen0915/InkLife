@@ -11,6 +11,8 @@ case "$mode" in
  reconnect)
    case "$old" in smart|desk) ;; *) exit 0;; esac
    online && exit 0
+   view=$(qndb -m ndbCurrentView) || exit 3
+   case "$view" in *Power*|*Sleep*|*Lock*) exit 3;; *View) ;; *) exit 3;; esac
    qndb -m wfmConnectWirelessSilently >/dev/null
    for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
      sleep 1

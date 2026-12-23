@@ -25,6 +25,9 @@ func watchCycles() {
 		return
 	}
 	for range time.Tick(2 * time.Second) {
+		if _, e := os.Stat(cycleRoot + "sleeping"); e == nil && mounted() && os.Remove(cycleRoot+"sleeping") == nil {
+			recordBattery(sampleBattery(time.Now()), "sleep")
+		}
 		if _, err := os.Stat(cycleRoot + "update"); err != nil || !mounted() || os.Remove(cycleRoot+"update") != nil {
 			continue
 		}
@@ -34,6 +37,11 @@ func watchCycles() {
 		if err := advanceRotation(); err != nil {
 			log.Printf("cycle rotation: %v", err)
 		}
+		resultWifi := "wifi-failed"
+		if wifiOnline() {
+			resultWifi = "wifi-ok"
+		}
+		recordBattery(sampleBattery(time.Now()), "cycle", "wifi-attempt", resultWifi)
 		result := cycleUpdate()
 		if round, e := os.ReadFile(cycleRoot + "round"); e == nil {
 			b, _ := json.Marshal(string(round))

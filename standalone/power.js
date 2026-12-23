@@ -6,6 +6,7 @@
   inkGet('/api/power',function(err,v){
    busy=false;
    if(err||!v)return;
+   if(window.updateBattery)window.updateBattery(v);
    var labels={eco:'省電',smart:'智慧',desk:'桌面',manual:''};
    var tag=document.getElementById('mode-label');
    var text=v.cycling?'循環中':(labels[v.mode]||'');

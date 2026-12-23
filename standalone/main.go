@@ -134,6 +134,9 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	case "/api/cycle":
 		serveCycle(w, r)
 		return
+	case "/api/battery":
+		batteryState(w, r)
+		return
 	case "/api/power":
 		powerState(w, r)
 		return

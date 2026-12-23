@@ -29,7 +29,7 @@ touchpid=''
 finish(){
  if [ -n "$touchpid" ]; then kill "$touchpid" 2>/dev/null || true; fi
  if [ -n "$alarm" ] && [ "$(cat "$r/wakealarm")" = "$alarm" ]; then echo 0 > "$r/wakealarm"; fi
- rm -f "$lock/worker.sh" "$lock/stop" "$lock/update" "$lock/active" "$lock/round" "$lock/key"
+ rm -f "$lock/worker.sh" "$lock/stop" "$lock/update" "$lock/active" "$lock/round" "$lock/key" "$lock/sleeping"
  rmdir "$lock"
  echo "$(date +%s) stopped"
 }
@@ -64,7 +64,7 @@ while guard; do
  echo "$alarm" > "$r/wakealarm"
  [ "$(cat "$r/wakealarm")" = "$alarm" ] || exit 1
  echo "$t sleep=$nap alarm=$alarm round=$round"
- touch "$lock/active"
+ touch "$lock/active" "$lock/sleeping"
  qndb -m pwrSleep
  sleep 3
  while :;do
