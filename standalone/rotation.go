@@ -104,9 +104,15 @@ func commitRotation(old, next rotation, remove bool, data []byte) error {
 	return nil
 }
 func advanceRotation() error {
+	return advancePlaylist(false)
+}
+func advancePlaylist(required bool) error {
 	sleepMu.Lock()
 	defer sleepMu.Unlock()
 	old, e := readRotation()
+	if required && old.Mode == "fixed" {
+		return invalidRotation
+	}
 	if e != nil || old.Mode == "fixed" {
 		return e
 	}

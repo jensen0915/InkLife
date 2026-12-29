@@ -8,13 +8,18 @@ old=$(cat power.mode 2>/dev/null || echo manual)
 conf='/mnt/onboard/.kobo/Kobo/Kobo eReader.conf'
 online(){ grep -q '^eth0[[:space:]]*00000000' /proc/net/route; }
 case "$mode" in
- reconnect)
+ reconnect|manual-wake)
    case "$old" in smart|desk) ;; *) exit 0;; esac
    online && exit 0
    view=$(qndb -m ndbCurrentView) || exit 3
    case "$view" in *Power*|*Sleep*|*Lock*) exit 3;; *View) ;; *) exit 3;; esac
+   if [ "$mode" = manual-wake ]; then
+     [ ! -d /tmp/inklife-cycle ] && grep -q ' standby ' offline-status || exit 3
+     qndb -m wfmSetAirplaneMode enable >/dev/null || exit 1
+   fi
    qndb -m wfmConnectWirelessSilently >/dev/null
    for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+     [ ! -d /tmp/inklife-cycle ] || exit 3
      sleep 1
      online && exit 0
    done

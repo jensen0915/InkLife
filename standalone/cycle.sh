@@ -1,43 +1,141 @@
 #!/bin/sh
-# One-shot test (three rounds) or repeating 50/3. Volatile, never starts at boot.
+# Repeating updates, offline sleep-image rotation, and one-shot tests.
 set -eu
 base=/mnt/onboard/.adds/inklife
 lock=/tmp/inklife-cycle
 r=/sys/class/rtc/rtc1
+status(){
+ code=$1
+ next=${2:-0}
+ previous=''
+ [ ! -f "$base/offline-status" ] || previous=$(cat "$base/offline-status")
+ [ "${previous#* }" != "$code $next" ] || return 0
+ line="$(date +%s) $code $next"
+ printf '%s\n' "$line" > "$base/offline-status.$$"
+ mv -f "$base/offline-status.$$" "$base/offline-status"
+ case "$code" in armed|rotating|standby|stopped) return 0;; esac
+ events="$base/offline-events.log"
+ if [ -f "$events" ]; then tail -n 63 "$events"; fi > "$events.$$"
+ printf '%s\n' "$line" >> "$events.$$"
+ mv -f "$events.$$" "$events"
+}
+report(){
+ [ "${mode:-}" != offline ] || [ -e "$lock/stop" ] || status "$@"
+}
+reject(){ report "$1"; shift; echo "$*"; exit 1; }
+power_ready(){ [ "$(cat /sys/class/power_supply/mc13892_bat/capacity)" -gt 15 ]; }
+wifi_off(){
+ ! grep -q '^eth0[[:space:]]*00000000' /proc/net/route &&
+ ! ifconfig eth0 2>/dev/null | grep -E '(^|[[:space:]])UP([[:space:]]|$)' >/dev/null
+}
+power_view(){ [ "$(qndb -m ndbCurrentView)" = FullScreenDragonPowerView ]; }
+mounted_rw(){ grep -q ' /mnt/onboard vfat rw' /proc/mounts; }
+rotation_ready(){
+ wget -q -T 2 -O - http://127.0.0.1:8787/api/sleep/rotation | grep -Eq '"mode"[[:space:]]*:[[:space:]]*"(ordered|random)"'
+}
 case "${1:-}" in
- stop) if [ -d "$lock" ]; then touch "$lock/stop"; fi; echo '已要求停止循環'; exit 0;;
- test|run)
-  [ "$(cat /sys/class/power_supply/mc13892_bat/capacity)" -gt 15 ] || { echo '電量須高於 15%'; exit 1; }
-  [ "$(cat /sys/class/input/event0/device/name)" = gpio-keys ] && [ "$(cat /sys/class/input/event1/device/name)" = cyttsp5_mt ] && [ "$(cat "$r/device/power/wakeup")" = enabled ] || exit 1
-  test -z "$(cat "$r/wakealarm")" || exit 1
-  sh "$base/start.sh"
+ boot)
+  if [ -f "$base/offline-enabled" ] && [ "$(cat "$base/offline-enabled")" = 1 ]; then
+   previous=''
+   [ ! -f "$base/offline-status" ] || previous=$(cat "$base/offline-status")
+   case "${previous#* }" in
+    'armed '*|'rotating '*) status interrupted;;
+   esac
+   status standby
+  fi
+  exit 0;;
+ stop)
+  if [ -d "$lock" ]; then touch "$lock/stop"; fi
+  rm -f "$base/offline-enabled"
+  status stopped
+  echo '已要求停止循環'
+  exit 0;;
+ test|run|offline|offline-test|resume)
+  action=$1
+  mode=$action
+  if [ "$action" = resume ]; then
+   mode=offline
+   [ -f "$base/offline-enabled" ] && [ "$(cat "$base/offline-enabled")" = 1 ] || exit 0
+   power_view || exit 0
+  fi
+  [ ! -d "$lock" ] || { echo '循環已啟動'; exit 1; }
+  mounted_rw || exit 1
+  power_ready || reject low-battery '電量須高於 15%'
+  [ "$(cat /sys/class/input/event0/device/name)" = gpio-keys ] && [ "$(cat /sys/class/input/event1/device/name)" = cyttsp5_mt ] && [ "$(cat "$r/device/power/wakeup")" = enabled ] || reject unavailable '無法使用輸入裝置或 RTC 喚醒'
+  current_alarm=$(cat "$r/wakealarm") || reject rtc-error '無法讀取 RTC'
+  [ -z "$current_alarm" ] || reject rtc-busy 'RTC 已有排程'
+  if [ "$action" != resume ]; then
+   sh "$base/start.sh"
+  fi
+  minutes=30
+  case "$mode" in
+   offline|offline-test)
+    if [ "$mode" = offline ] && [ -e "$base/offline-minutes" ]; then
+     minutes=$(cat "$base/offline-minutes")
+     case "$minutes" in ''|*[!0-9]*|?????*) reject unavailable '輪播間隔須為 5 至 1440 分鐘';; esac
+     minutes=$(printf '%s' "$minutes" | sed 's/^0*//')
+     [ -n "$minutes" ] && [ "$minutes" -ge 5 ] && [ "$minutes" -le 1440 ] || reject unavailable '輪播間隔須為 5 至 1440 分鐘'
+    fi
+    rotation_ready || reject rotation-error '請先設定順序或隨機輪播';;
+  esac
   mkdir "$lock" || { echo '循環已啟動'; exit 1; }
   cp "$base/cycle.sh" "$lock/worker.sh" || { rmdir "$lock"; exit 1; }
-  (trap '' HUP; exec sh "$lock/worker.sh" worker "$1") </dev/null >/tmp/inklife-cycle.log 2>&1 &
-  echo '即將休眠，喚醒後觸控可停止循環'
+  case "$mode" in
+   offline|offline-test)
+    if [ "$action" = resume ] && [ ! -f "$base/offline-enabled" ]; then
+     rm -f "$lock/worker.sh"
+     rmdir "$lock"
+     exit 0
+    fi
+    touch "$lock/active" "$lock/offline";;
+   run)
+    if [ -e "$base/offline-enabled" ]; then
+     rm -f "$base/offline-enabled"
+     status stopped
+    fi;;
+  esac
+  (trap '' HUP; exec sh "$lock/worker.sh" worker "$mode" "$minutes" "$action") </dev/null >/tmp/inklife-cycle.log 2>&1 &
+  if [ "$mode" = offline ]; then echo "每 $minutes 分鐘換圖，喚醒後待命"; else echo '即將休眠，喚醒後觸控可停止循環'; fi
   exit 0;;
  worker) ;;
  *) exit 1;;
 esac
 trap '' HUP
+mode=$2
+action=${4:-$mode}
+reason=unavailable
 nap=3000
 awake=180
-case "$2" in test) nap=120; awake=60;; run) ;; *) exit 1;; esac
+case "$2" in
+ test) nap=120; awake=60;;
+ run) ;;
+ offline)
+  case "${3:-}" in ''|0*|*[!0-9]*|?????*) exit 1;; esac
+  [ "$3" -ge 5 ] && [ "$3" -le 1440 ] || exit 1
+  nap=$(($3*60));;
+ offline-test) nap=60;;
+ *) exit 1;;
+esac
 # RTC1 is separate from Nickel's RTC0 maintenance alarm.
 alarm=''
 touchpid=''
+clear_alarm(){
+ if [ -n "$alarm" ] && [ "$(cat "$r/wakealarm")" = "$alarm" ]; then echo 0 > "$r/wakealarm" || return 1; fi
+ alarm=''
+}
 finish(){
  if [ -n "$touchpid" ]; then kill "$touchpid" 2>/dev/null || true; fi
- if [ -n "$alarm" ] && [ "$(cat "$r/wakealarm")" = "$alarm" ]; then echo 0 > "$r/wakealarm"; fi
- rm -f "$lock/worker.sh" "$lock/stop" "$lock/update" "$lock/active" "$lock/round" "$lock/key" "$lock/sleeping"
+ clear_alarm || reason=rtc-error
+ if [ ! -e "$lock/stop" ]; then report "$reason" || true; fi
+ rm -f "$lock/worker.sh" "$lock/stop" "$lock/update" "$lock/active" "$lock/round" "$lock/key" "$lock/sleeping" "$lock/offline" "$lock/offline-request" "$lock/offline-result"
  rmdir "$lock"
  echo "$(date +%s) stopped"
 }
 trap finish EXIT
 trap 'exit 1' TERM INT
 guard(){
- test ! -e "$lock/stop" && grep -q ' /mnt/onboard vfat rw' /proc/mounts &&
- [ "$(cat /sys/class/power_supply/mc13892_bat/capacity)" -gt 15 ] &&
+ test ! -e "$lock/stop" && mounted_rw &&
+ power_ready &&
  wget -q -T 2 -O - http://127.0.0.1:8787/health | grep -q inklife
 }
 buttons(){ awk '/gpio-mxc.*(PageUp|PageDown|Hall|Power)$/{s+=$2}END{print s+0}' /proc/interrupts; }
@@ -53,30 +151,155 @@ wake_screen(){
  done
  rm -f "$lock/key"
 }
-sleep 6
+fail(){ reason=$1; shift; echo "$(date +%s) $*"; exit 1; }
+interaction(){ reason=standby; echo interaction; exit 0; }
+foreground(){
+ case "$1" in *Power*|*Sleep*|*Lock*) return 1;; *View) return 0;; *) return 1;; esac
+}
+offline_check(){
+ [ "$before" = "$(buttons)" ] && [ ! -e "$lock/stop" ] || interaction
+ power_ready || fail low-battery 'battery below threshold'
+ wifi_off || fail wifi-active 'wireless reconnected'
+}
+offline_rotate(){
+ power_view || interaction
+ offline_check
+ reason=rotation-error
+ report rotating
+ rm -f "$lock/offline-result"
+ touch "$lock/offline-request"
+ for i in $(seq 1 20); do
+  offline_check
+  power_view || interaction
+  [ ! -e "$lock/offline-request" ] && [ -f "$lock/offline-result" ] && break
+  sleep 1
+ done
+ [ ! -e "$lock/offline-request" ] && [ -f "$lock/offline-result" ] || fail rotation-error 'offline rotation timed out'
+ [ "$(cat "$lock/offline-result")" = ok ] || fail rotation-error 'offline rotation failed'
+ rm -f "$lock/offline-result"
+ offline_check
+ dd if=/dev/input/event1 of=/dev/null bs=16 count=1 2>/dev/null &
+ touchpid=$!
+ wake_screen || fail sleep-error 'offline wake failed'
+ for i in $(seq 1 5); do
+  offline_check
+  kill -0 "$touchpid" 2>/dev/null || interaction
+  view=$(qndb -m ndbCurrentView)
+  foreground "$view" && break
+  sleep 1
+ done
+ foreground "$view" || fail sleep-error 'offline foreground unavailable'
+ echo "$(date +%s) offline rotation applied view=$view"
+ mounted_rw || fail unavailable 'onboard storage unavailable'
+ offline_check
+ kill -0 "$touchpid" 2>/dev/null || interaction
+}
+offline_sleep(){
+ offline_check
+ if [ -n "$touchpid" ]; then
+  kill -0 "$touchpid" 2>/dev/null || interaction
+  kill "$touchpid" 2>/dev/null || true
+  touchpid=''
+ fi
+ qndb -m pwrSleep || fail sleep-error 'offline sleep failed'
+}
+[ "$action" = resume ] || sleep 6
+case "$2" in
+ offline|offline-test)
+  power_ready || fail low-battery 'battery below threshold'
+  guard || fail unavailable 'offline guard failed'
+  rotation_ready || fail rotation-error 'offline rotation unavailable'
+  if [ "$action" = resume ]; then
+   power_view || interaction
+   [ -f "$base/offline-enabled" ] && [ "$(cat "$base/offline-enabled")" = 1 ] || interaction
+  else
+   foreground "$(qndb -m ndbCurrentView)" || fail sleep-error 'offline foreground unavailable'
+  fi
+  before=$(buttons)
+  if [ "$action" != resume ] || ! wifi_off; then
+   # NickelDBus passes the action to nickel_wifi, despite the method name.
+   [ ! -e "$lock/stop" ] || interaction
+   qndb -m wfmSetAirplaneMode disable || fail wifi-active 'cannot switch off wireless'
+   for i in $(seq 1 10); do
+    [ "$before" = "$(buttons)" ] && [ ! -e "$lock/stop" ] || interaction
+    if [ "$action" = resume ]; then power_view || interaction; fi
+    wifi_off && break
+    sleep 1
+   done
+   wifi_off || fail wifi-active 'wireless remained enabled'
+   echo "$(date +%s) offline wireless disabled"
+  fi
+  ;;
+esac
 round=0
 while guard; do
  round=$((round+1))
- [ -z "$(cat "$r/wakealarm")" ] || exit 1
- before=$(buttons)
+ current_alarm=$(cat "$r/wakealarm") || fail rtc-error 'cannot read RTC alarm'
+ [ -z "$current_alarm" ] || fail rtc-busy 'RTC already scheduled'
+ case "$2" in
+  offline|offline-test) offline_check;;
+  *) before=$(buttons);;
+ esac
  t=$(date +%s)
- alarm=$(($(cat "$r/since_epoch")+nap))
- echo "$alarm" > "$r/wakealarm"
- [ "$(cat "$r/wakealarm")" = "$alarm" ] || exit 1
+ rtc_now=$(cat "$r/since_epoch") || fail rtc-error 'cannot read RTC time'
+ case "$rtc_now" in ''|*[!0-9]*) fail rtc-error 'invalid RTC time';; esac
+ candidate=$((rtc_now+nap))
+ echo "$candidate" > "$r/wakealarm" || fail rtc-error 'cannot write RTC alarm'
+ alarm=$candidate
+ [ "$(cat "$r/wakealarm")" = "$alarm" ] || fail rtc-error 'RTC did not accept alarm'
  echo "$t sleep=$nap alarm=$alarm round=$round"
  touch "$lock/active" "$lock/sleeping"
- qndb -m pwrSleep
+ case "$2" in
+  offline|offline-test)
+   if [ "$action" = resume ] && [ "$round" -eq 1 ]; then
+    offline_check
+    power_view || interaction
+   else
+    offline_sleep
+   fi
+   if [ "$action" = offline ] && [ "$round" -eq 1 ]; then
+    printf '1\n' > "$base/offline-enabled.$$"
+    mv -f "$base/offline-enabled.$$" "$base/offline-enabled"
+    if [ -e "$lock/stop" ]; then rm -f "$base/offline-enabled"; interaction; fi
+   fi
+   reason=sleep-error
+   report armed "$((t+nap))";;
+  *) qndb -m pwrSleep;;
+ esac
  sleep 3
  while :;do
    n=$(date +%s)
-   [ "$before" = "$(buttons)" ] && [ ! -e "$lock/stop" ] || exit 0
+   [ "$before" = "$(buttons)" ] && [ ! -e "$lock/stop" ] || interaction
+   case "$2" in offline|offline-test) offline_check;; esac
    [ $((n-t)) -lt $((nap-1)) ] || break
-   [ "$(qndb -m ndbCurrentView)" = FullScreenDragonPowerView ] || exit 1
+   power_view || interaction
    sleep 2
  done
  echo "$n rtc elapsed=$((n-t)) view=$(qndb -m ndbCurrentView)"
+ reason=unavailable
  guard || exit 1
- [ $((n-t)) -le $((nap+30)) ] || exit 1
+ [ $((n-t)) -le $((nap+30)) ] || fail rtc-error 'RTC wake timed out'
+ case "$2" in
+  offline|offline-test)
+   while [ "$(cat "$r/since_epoch")" -lt "$alarm" ]; do
+    [ "$(date +%s)" -le $((t+nap+30)) ] || fail rtc-error 'RTC wake timed out'
+    offline_check
+    power_view || interaction
+    sleep 1
+   done
+   clear_alarm || fail rtc-error 'cannot clear RTC alarm'
+   offline_rotate
+   if [ "$2" = offline-test ]; then
+    touch "$lock/sleeping"
+    offline_sleep
+    sleep 10
+    offline_check
+    power_view || interaction
+    echo "$(date +%s) offline test completed"
+    exit 0
+   fi
+   continue;;
+ esac
  wake_screen || exit 1
  sleep 3
  view=$(qndb -m ndbCurrentView)

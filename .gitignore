@@ -20,3 +20,7 @@ city.txt
 weather-*.json
 news-*.json
 battery-history.json
+offline-minutes
+offline-status
+offline-events.log
+offline-enabled

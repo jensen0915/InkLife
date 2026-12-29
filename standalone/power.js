@@ -1,5 +1,26 @@
 (function(){
  var last=null,busy=false;
+ var offlineStatus=document.createElement('p');
+ offlineStatus.style.cssText='font-size:.76em;line-height:1.25;margin-top:.24em;word-wrap:break-word;display:none';
+ document.querySelector('#home .clock').appendChild(offlineStatus);
+ function renderOffline(offline){
+  var text='';
+  if(offline&&typeof offline.state==='string'&&offline.state){
+   text='低耗電輪播 · '+offline.state;
+   if(offline.enabled&&offline.next>0){
+    var next=new Date(offline.next*1000);
+    if(isFinite(next.getTime())){
+     var today=new Date();
+     var date=next.toDateString()===today.toDateString()?'':(next.getMonth()+1)+'/'+next.getDate()+' ';
+     text+=' · 下次換圖 '+date+pad(next.getHours())+':'+pad(next.getMinutes());
+    }
+   }
+  }
+  if(offlineStatus.textContent===text)return;
+  offlineStatus.textContent=text;
+  offlineStatus.style.display=text?'':'none';
+  fitHome();
+ }
  function check(){
   if(busy)return;
   busy=true;
@@ -11,6 +32,7 @@
    var tag=document.getElementById('mode-label');
    var text=v.cycling?'循環中':(labels[v.mode]||'');
    if(tag.textContent!==text)tag.textContent=text;
+   renderOffline(v.offline);
    if((last!==null&&v.epoch!==last)||(last===null&&v.epoch>0&&location.search.indexOf('?cycle=')===0)){
     tick();
     refreshCycle();

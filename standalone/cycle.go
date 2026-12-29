@@ -6,6 +6,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -14,6 +17,39 @@ const cycleRoot = "/tmp/inklife-cycle/"
 
 var cycleMu sync.Mutex
 var cycleData = map[string]json.RawMessage{}
+
+func offlineInterval(w http.ResponseWriter, r *http.Request) {
+	path := filepath.Join(dataDir, "offline-minutes")
+	var raw []byte
+	var err error
+	switch r.Method {
+	case "GET":
+		raw, err = os.ReadFile(path)
+		if os.IsNotExist(err) {
+			raw = []byte("30")
+			err = nil
+		}
+	case "POST":
+		if !mounted() || token == "" || r.Header.Get("X-InkLife") != token {
+			http.Error(w, "{}", 403)
+			return
+		}
+		raw, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 5))
+	default:
+		http.Error(w, "{}", 405)
+		return
+	}
+	n, e := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || e != nil || n < 5 || n > 1440 {
+		http.Error(w, `{"error":"請輸入 5 到 1440 的整數分鐘數"}`, 400)
+		return
+	}
+	if r.Method == "POST" && saveFile(path, []byte(strconv.Itoa(n))) != nil {
+		http.Error(w, "{}", 500)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"ok": true, "minutes": n})
+}
 
 func cycleRemember(id string, b []byte) {
 	cycleMu.Lock()
@@ -24,7 +60,24 @@ func watchCycles() {
 	if dataDir != powerDeviceDir {
 		return
 	}
+	var gate resumeGate
 	for range time.Tick(2 * time.Second) {
+		gate.poll()
+		if os.Remove(cycleRoot+"offline-request") == nil {
+			result := "error"
+			if mounted() && !wifiOnline() {
+				if err := advancePlaylist(true); err == nil {
+					result = "ok"
+					recordBattery(sampleBattery(time.Now()), "offline", "wifi-skip")
+				} else {
+					log.Printf("offline rotation: %v", err)
+				}
+			}
+			if err := saveFile(cycleRoot+"offline-result", []byte(result)); err != nil {
+				log.Print(err)
+			}
+			continue
+		}
 		if _, e := os.Stat(cycleRoot + "sleeping"); e == nil && mounted() && os.Remove(cycleRoot+"sleeping") == nil {
 			recordBattery(sampleBattery(time.Now()), "sleep")
 		}

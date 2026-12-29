@@ -94,5 +94,5 @@ func batteryState(w http.ResponseWriter, r *http.Request) {
 	current := sampleBattery(now)
 	current.Kind = "sample"
 	items = append(items, current)
-	json.NewEncoder(w).Encode(map[string]any{"now": now.Unix(), "events": items})
+	json.NewEncoder(w).Encode(map[string]any{"now": now.Unix(), "events": items, "offlineEvents": offlineHistory()})
 }

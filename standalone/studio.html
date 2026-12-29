@@ -53,6 +53,11 @@ button:disabled{opacity:.4}
       <label class="choice"><input type="checkbox" id="theme-photo"><span>相片</span></label>
       <p class="note" id="themeNote">至少選擇兩個主題，依上方順序輪播。</p>
     </div>
+    <label for="minutes">低耗電輪播間隔（分鐘）</label>
+    <input id="minutes" type="text" inputmode="numeric" maxlength="4" placeholder="5–1440" disabled>
+    <button type="button" id="saveMinutes" disabled>儲存間隔</button>
+    <p role="status" id="intervalStatus">讀取中…</p>
+    <p>先套用至少兩個主題，再從 NickelMenu 選「低耗電輪播 · 開始」。休眠時關閉 Wi-Fi，只換本機圖片。喚醒暫停，再休眠續播。選「循環 · 停止」可關閉。</p>
   </div>
   <div class="panel">
     <label for="rotation" style="margin-top:0">休眠顯示方式</label>
@@ -212,6 +217,21 @@ button:disabled{opacity:.4}
     el(id).onchange = function () { schedule(false); };
   });
   el('caption').oninput = function () { schedule(false); };
+  function intervalResult(err, data) {
+    el('minutes').disabled = el('saveMinutes').disabled = false;
+    if (!err) el('minutes').value = data.minutes;
+    el('intervalStatus').textContent = err || '下次啟動時每 ' + data.minutes + ' 分鐘換圖';
+  }
+  request('GET','/api/sleep/interval',null,intervalResult);
+  el('saveMinutes').onclick = function () {
+    var value = el('minutes').value;
+    if (!/^[0-9]{1,4}$/.test(value) || +value < 5 || +value > 1440) {
+      el('intervalStatus').textContent = '請輸入 5 到 1440 的整數分鐘數。';
+      return;
+    }
+    el('minutes').disabled = el('saveMinutes').disabled = true;
+    request('POST','/api/sleep/interval',value,intervalResult);
+  };
   el('rotation').onchange = rotationUI;
   modes.forEach(function (mode) { el('theme-' + mode).onchange = rotationUI; });
   el('refresh').onclick = function () { schedule(true); };

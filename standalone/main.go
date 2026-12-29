@@ -116,6 +116,9 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch p {
+	case "/api/sleep/interval":
+		offlineInterval(w, r)
+		return
 	case "/api/sleep/link-pet", "/api/sleep/sync-pet":
 		servePetSleep(w, r)
 		return

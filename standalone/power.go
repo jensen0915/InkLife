@@ -50,14 +50,16 @@ func powerState(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, cycleErr := os.Stat(cycleRoot + "active")
+	_, offlineErr := os.Stat(cycleRoot + "offline")
 	n, c := readGauge(batteryPath)
 	json.NewEncoder(w).Encode(struct {
-		Battery  int    `json:"battery"`
-		Charging bool   `json:"charging"`
-		Cycling  bool   `json:"cycling,omitempty"`
-		Mode     string `json:"mode"`
-		Epoch    uint32 `json:"epoch"`
-	}{Battery: n, Charging: c, Cycling: dataDir == powerDeviceDir && cycleErr == nil, Mode: powerMode(), Epoch: powerEpoch.Load()})
+		Offline  rotationStatus `json:"offline"`
+		Battery  int            `json:"battery"`
+		Charging bool           `json:"charging"`
+		Cycling  bool           `json:"cycling,omitempty"`
+		Mode     string         `json:"mode"`
+		Epoch    uint32         `json:"epoch"`
+	}{Offline: offlineState(offlineErr == nil), Battery: n, Charging: c, Cycling: dataDir == powerDeviceDir && cycleErr == nil, Mode: powerMode(), Epoch: powerEpoch.Load()})
 }
 
 func powerWakeDetected(wallElapsed, monotonicElapsed time.Duration) bool {
@@ -182,6 +184,10 @@ func watchPower() {
 		}
 		lastSample = current.At
 		recordBattery(current, "wake")
+		if offlineEnabled() {
+			// The offline worker distinguishes user interaction from a timed refresh.
+			continue
+		}
 		if err := advanceRotation(); err != nil {
 			log.Printf("InkLife rotation: %v", err)
 		}

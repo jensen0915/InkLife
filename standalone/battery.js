@@ -2,7 +2,7 @@
  var main=document.querySelector('main'),header=main.querySelector('header');
  var button=document.createElement('button'),page=document.createElement('section');
  var modeNames={eco:'省電',smart:'智慧',desk:'桌面',manual:'手動'};
- var eventNames={start:'服務啟動',sample:'電量取樣',sleep:'進入休眠（估計）',background:'背景喚醒（未確認前景）',wake:'喚醒',cycle:'定時喚醒',power:'電源狀態變更','wifi-attempt':'Wi-Fi 連線嘗試','wifi-ok':'Wi-Fi 連線成功','wifi-failed':'Wi-Fi 連線失敗','wifi-skip':'Wi-Fi 略過'};
+ var eventNames={start:'服務啟動',sample:'電量取樣',sleep:'進入休眠（估計）',background:'背景喚醒（未確認前景）',wake:'喚醒',offline:'低耗電換圖',cycle:'定時喚醒',power:'電源狀態變更','wifi-attempt':'Wi-Fi 連線嘗試','wifi-ok':'Wi-Fi 連線成功','wifi-failed':'Wi-Fi 連線失敗','wifi-skip':'Wi-Fi 略過'};
  var opened=false,request=0,loaded=false,records=[],recordLimit=5;
  button.id='battery-button';button.type='button';button.textContent='電量 --';
  button.setAttribute('aria-label','查看電量狀態');button.setAttribute('aria-expanded','false');
@@ -28,6 +28,7 @@
  '<div class="battery-section"><p class="battery-value" id="battery-current">--</p><p id="battery-current-state">讀取目前電量中…</p></div>'+
  '<div class="battery-section"><h3>最近 24 小時</h3><canvas id="battery-chart" width="520" height="220" role="img" aria-label="最近 24 小時電量曲線"></canvas><p class="battery-note" id="battery-chart-note"></p></div>'+
  '<div class="battery-section"><h3>最近一次完整休眠</h3><p id="battery-session">讀取紀錄中…</p><p class="battery-note" id="battery-session-note"></p></div>'+
+ '<div class="battery-section" id="battery-offline-section" style="display:none"><h3>低耗電輪播異常</h3><div id="battery-offline-records"></div></div>'+
  '<div class="battery-section"><h3>事件紀錄</h3><p class="battery-note" id="battery-history-status" role="status">讀取紀錄中…</p><div id="battery-records"></div><button class="battery-action" type="button" id="battery-more" style="display:none">顯示更多紀錄</button><button class="battery-action" type="button" id="battery-refresh">重新讀取紀錄</button></div>';
  main.appendChild(page);
  var back=get('battery-back'),chart=get('battery-chart'),note=get('battery-chart-note'),recordRoot=get('battery-records');
@@ -103,7 +104,7 @@
    if(e.kind==='start'){if(pending)interrupted=true;pending=null;charging=false;return}
    if(e.kind==='sleep'){pending=e;charging=e.charging;interrupted=false;return}
    if(pending&&e.charging)charging=true;
-   if(pending&&(e.kind==='wake'||e.kind==='cycle')){
+   if(pending&&(e.kind==='wake'||e.kind==='cycle'||e.kind==='offline')){
     if(e.at>=pending.at){last={before:pending,after:e,charging:charging};interrupted=false}
     pending=null;charging=false;
    }
@@ -127,6 +128,24 @@
   });
   recordRoot.appendChild(frag);get('battery-more').style.display=records.length>recordLimit?'block':'none';
  }
+ function renderOfflineRecords(events){
+  var section=get('battery-offline-section'),root=get('battery-offline-records');
+  section.style.display=Array.isArray(events)?'':'none';
+  root.textContent='';
+  if(!Array.isArray(events))return;
+  var frag=document.createDocumentFragment();
+  events.slice().reverse().forEach(function(e){
+   if(!e||typeof e.at!=='number'||!isFinite(e.at)||e.at<=0||typeof e.state!=='string'||!e.state)return;
+   var row=document.createElement('div'),detail=document.createElement('small');
+   row.className='battery-record';row.textContent=e.state;
+   detail.textContent=clock(e.at,true);row.appendChild(detail);frag.appendChild(row);
+  });
+  if(!frag.firstChild){
+   var note=document.createElement('p');
+   note.className='battery-note';note.textContent='尚無異常紀錄。';frag.appendChild(note);
+  }
+  root.appendChild(frag);
+ }
  function load(){
   var id=++request,status=get('battery-history-status');
   status.textContent='讀取紀錄中…';
@@ -139,6 +158,7 @@
    loaded=true;
    var events=data.events.filter(function(e){return e&&typeof e.at==='number'&&isFinite(e.at)});
    records=events.slice().reverse();drawChart(data.now,events);renderSession(events);renderRecords();
+   renderOfflineRecords(data.offlineEvents);
    status.textContent=records.length?'共 '+records.length+' 筆，較新紀錄在上方。':'尚無事件紀錄。';
   });
  }
