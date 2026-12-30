@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type slide struct {
@@ -107,24 +108,39 @@ func advanceRotation() error {
 	return advancePlaylist(false)
 }
 func advancePlaylist(required bool) error {
+	return renderPlaylist(required, true)
+}
+func renderPlaylist(offline, advance bool) error {
 	sleepMu.Lock()
 	defer sleepMu.Unlock()
 	old, e := readRotation()
-	if required && old.Mode == "fixed" {
+	if offline && old.Mode == "fixed" {
 		return invalidRotation
 	}
 	if e != nil || old.Mode == "fixed" {
 		return e
 	}
 	next := old
-	step := 1
-	if old.Mode == "random" {
-		step += rand.Intn(len(old.Items) - 1)
+	if advance {
+		step := 1
+		if old.Mode == "random" {
+			step += rand.Intn(len(old.Items) - 1)
+		}
+		next.Index = (old.Index + step) % len(old.Items)
 	}
-	next.Index = (old.Index + step) % len(old.Items)
 	b, e := next.image(next.Index)
 	if e != nil {
 		return e
+	}
+	if offline {
+		n, _ := readGauge(batteryPath)
+		b, e = dynamicSleep(b, next.Items[next.Index].ID, time.Now(), n)
+		if e != nil {
+			return e
+		}
+	}
+	if !advance {
+		return writeSleep(false, b)
 	}
 	return commitRotation(old, next, false, b)
 }

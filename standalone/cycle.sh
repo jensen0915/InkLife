@@ -161,16 +161,16 @@ offline_check(){
  power_ready || fail low-battery 'battery below threshold'
  wifi_off || fail wifi-active 'wireless reconnected'
 }
-offline_rotate(){
- power_view || interaction
+offline_render(){
  offline_check
  reason=rotation-error
  report rotating
  rm -f "$lock/offline-result"
- touch "$lock/offline-request"
+ printf '%s' "$1" > "$lock/offline-request.tmp"
+ mv "$lock/offline-request.tmp" "$lock/offline-request"
  for i in $(seq 1 20); do
   offline_check
-  power_view || interaction
+  if [ "$1" = next ]; then power_view || interaction; else foreground "$(qndb -m ndbCurrentView)" || interaction; fi
   [ ! -e "$lock/offline-request" ] && [ -f "$lock/offline-result" ] && break
   sleep 1
  done
@@ -178,6 +178,10 @@ offline_rotate(){
  [ "$(cat "$lock/offline-result")" = ok ] || fail rotation-error 'offline rotation failed'
  rm -f "$lock/offline-result"
  offline_check
+}
+offline_rotate(){
+ power_view || interaction
+ offline_render next
  dd if=/dev/input/event1 of=/dev/null bs=16 count=1 2>/dev/null &
  touchpid=$!
  wake_screen || fail sleep-error 'offline wake failed'
@@ -229,6 +233,7 @@ case "$2" in
    wifi_off || fail wifi-active 'wireless remained enabled'
    echo "$(date +%s) offline wireless disabled"
   fi
+  if [ "$action" != resume ]; then offline_render current; fi
   ;;
 esac
 round=0

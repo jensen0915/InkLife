@@ -63,12 +63,15 @@ func watchCycles() {
 	var gate resumeGate
 	for range time.Tick(2 * time.Second) {
 		gate.poll()
-		if os.Remove(cycleRoot+"offline-request") == nil {
+		if request, err := os.ReadFile(cycleRoot + "offline-request"); err == nil && os.Remove(cycleRoot+"offline-request") == nil {
 			result := "error"
+			advance := string(request) != "current"
 			if mounted() && !wifiOnline() {
-				if err := advancePlaylist(true); err == nil {
+				if err := renderPlaylist(true, advance); err == nil {
 					result = "ok"
-					recordBattery(sampleBattery(time.Now()), "offline", "wifi-skip")
+					if advance {
+						recordBattery(sampleBattery(time.Now()), "offline", "wifi-skip")
+					}
 				} else {
 					log.Printf("offline rotation: %v", err)
 				}
