@@ -72,10 +72,14 @@ menu_item :browser :返回 Kobo 首頁 :nickel_misc :home
 
 1. 在「休眠設定」套用依序或隨機輪播，至少選兩個主題。已套用的清單可直接沿用。
 2. 預設每 30 分鐘換一張。要修改時，輸入 5 至 1440 的整數分鐘數並按「儲存間隔」。間隔保存在 `offline-minutes`，下次啟動生效，無須重新產生圖片。
-3. 回到原廠首頁，從 NickelMenu 選「低耗電輪播 · 開始」。裝置會先關閉 Wi-Fi，重繪目前圖片再休眠。每輪由 RTC1 喚醒，從原圖重新繪製，短暫切回前景後立刻要求休眠。畫面可能閃動幾秒。
+3. 回到原廠首頁，從 NickelMenu 選「低耗電輪播 · 開始」。裝置會先關閉 Wi-Fi，重繪目前圖片再休眠。每輪由 RTC1 喚醒並從原圖重新繪製。確認前景穩定至少 4 秒、觸控狀態正常後才要求休眠，期間可能短暫顯示原廠畫面。
 4. 手動喚醒後輪播會待命，下一次休眠重新計時。要永久關閉，選「循環 · 停止」。智慧或桌面模式在手動中止輪播且返回前景後會嘗試重連 Wi-Fi。省電模式保留手動控制，定時換圖不要求連線。
 
 首頁顯示待命、輪播中或暫停原因。有有效排程時才會顯示下次換圖時間。點「電量」可查看最近 64 筆異常。啟用設定、當前狀態與異常紀錄分別儲存在 `offline-enabled`、`offline-status`、`offline-events.log`。輪播中意外重開機會留下中斷紀錄，無法藉此判斷重開機的原因。
+
+**異常後如何恢復**　輪播腳本對每次 NickelDBus 呼叫設定 5 秒上限。若輪播途中重開機，異常紀錄會標出中斷時正在等待鬧鐘、換圖、喚醒、確認前景或確認休眠。請先查看「電量」中的紀錄，確認裝置可以正常操作後，再從 NickelMenu 選「低耗電輪播 · 開始」。一般手動喚醒仍會保留待命。
+
+**升級注意事項**　請同步更新 `inklife`、`cycle.sh` 和 `power.sh`。若已使用開機啟動，也要更新 `/etc/inklife-boot.sh`，並依下方說明重新產生校驗清單。
 
 ### 離線動態頁尾
 
@@ -87,7 +91,7 @@ menu_item :browser :返回 Kobo 首頁 :nickel_misc :home
 
 ### 選用開機啟動（需 root）
 
-此功能依賴 Libra H2O 的 RTC1、udev 和 NickelDBus。先備份，確認檔案路徑未被占用。將 `inklife-boot.sh` 放在 `/etc/inklife-boot.sh`，在裝置的 `/mnt/onboard/.adds/inklife` 目錄執行 `sha256sum inklife cycle.sh start.sh power.sh > /etc/inklife-boot.sha256`，最後將 `99-inklife.rules` 放到 `/etc/udev/rules.d/`。開機會等到原廠畫面可用才驗證檔案並啟動服務，不強制關閉原廠畫面。已啟用輪播時，下一次休眠會自動開始計時。
+此功能依賴 Libra H2O 的 RTC1、udev 和 NickelDBus。先備份，確認檔案路徑未被占用。將 `inklife-boot.sh` 放在 `/etc/inklife-boot.sh`，在裝置的 `/mnt/onboard/.adds/inklife` 目錄執行 `sha256sum inklife cycle.sh start.sh power.sh > /etc/inklife-boot.sha256`，最後將 `99-inklife.rules` 放到 `/etc/udev/rules.d/`。開機會等到原廠畫面可用才驗證檔案並啟動服務，不強制關閉原廠畫面。只有正常待命時，下一次休眠才會自動開始計時。
 
 升級後請先核對這四個檔案的來源和內容，再重新產生校驗清單。驗證不符會略過開機啟動，紀錄見 `/tmp/inklife-boot.log`。在程式目錄建立 `disable-autostart` 可停用下次開機啟動。解除安裝時一併移除本節新增的三個系統檔案。
 

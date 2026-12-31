@@ -1,6 +1,7 @@
 #!/bin/sh
 # Modes run from NickelMenu. Only switch wireless through Nickel.
 set -eu
+qndb(){ timeout -s KILL 5 /usr/bin/qndb "$@"; }
 cd /mnt/onboard/.adds/inklife
 grep -q ' /mnt/onboard vfat rw' /proc/mounts || exit 1
 mode=${1:-status}

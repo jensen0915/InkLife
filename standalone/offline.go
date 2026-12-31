@@ -26,6 +26,12 @@ var issues = map[string]string{
 	"rtc-busy": "喚醒鬧鐘已被占用", "rtc-error": "喚醒鬧鐘設定失敗", "rotation-error": "無法切換圖片，請檢查輪播清單",
 	"low-battery": "電量不足", "wifi-active": "Wi-Fi 未關閉", "sleep-error": "無法完成休眠或喚醒",
 	"unavailable": "服務或裝置未就緒", "interrupted": "重開機前輪播中斷",
+	"touch-error":          "觸控裝置未就緒",
+	"interrupted-rotating": "重開機前停在換圖階段",
+	"interrupted-waking":   "重開機前停在喚醒階段",
+	"interrupted-settling": "重開機前停在喚醒確認階段",
+	"interrupted-sleeping": "重開機前停在休眠確認階段",
+	"interrupted-armed":    "重開機前正在等待定時喚醒",
 }
 
 func offlineText(name string) string {
@@ -63,10 +69,14 @@ func offlineState(active bool) rotationStatus {
 	s := rotationStatus{Enabled: offlineEnabled(), State: "已關閉", Minutes: n}
 	_, key, next := parseRotationEvent(offlineText("status"))
 	if msg := issues[key]; msg != "" && !active {
-		s.State = "暫停 · " + msg
+		s.State = "已停止 · " + msg
 		return s
 	}
 	if !s.Enabled {
+		return s
+	}
+	if !active && key != "standby" {
+		s.State = "已停止 · 請重新啟動輪播"
 		return s
 	}
 	s.State = "待命 · 休眠後每 " + strconv.Itoa(n) + " 分鐘"
@@ -84,7 +94,22 @@ func offlineState(active bool) rotationStatus {
 }
 
 // A worker owns its own sleep transitions. Re-arm only on a fresh user sleep.
-type resumeGate struct{ handled, wasActive bool }
+type resumeGate struct {
+	handled, wasActive bool
+	keys               string
+	nextCheck          time.Time
+}
+
+// Poll key counters cheaply. Keep a slower fallback for automatic sleep,
+// and check again promptly while Nickel transitions between views.
+func (g *resumeGate) shouldCheck(now time.Time, keys string) bool {
+	if !g.wasActive && keys == g.keys && now.Before(g.nextCheck) {
+		return false
+	}
+	g.keys = keys
+	g.nextCheck = now.Add(6 * time.Second)
+	return true
+}
 
 func (g *resumeGate) enter(view string) bool {
 	if foreground(view) {
@@ -106,20 +131,37 @@ func (g *resumeGate) poll() {
 		g.wasActive = e == nil
 		return
 	}
-	if !offlineEnabled() {
+	_, key, _ := parseRotationEvent(offlineText("status"))
+	if !offlineEnabled() || key != "standby" {
 		*g = resumeGate{}
 		return
 	}
+	keys := powerKeys()
+	changed := keys != g.keys
+	if !g.shouldCheck(time.Now(), keys) {
+		return
+	}
 	view := nickelView()
+	if view == "" {
+		// Back off if Nickel is unresponsive instead of launching another query immediately.
+		g.nextCheck = time.Now().Add(12 * time.Second)
+		g.wasActive = false
+		return
+	}
+	if changed {
+		g.nextCheck = time.Time{}
+	}
 	if g.wasActive && foreground(view) {
 		g.wasActive = false
-		_, key, _ := parseRotationEvent(offlineText("status"))
-		if key == "standby" && powerCanReconnect(powerMode()) && !wifiOnline() {
+		if powerCanReconnect(powerMode()) && !wifiOnline() {
 			go reconnectAfterInteraction()
 		}
 	}
 	if g.enter(view) {
-		cmd := exec.Command("/bin/sh", filepath.Join(dataDir, "cycle.sh"), "resume")
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "/bin/sh", filepath.Join(dataDir, "cycle.sh"), "resume")
+		cmd.WaitDelay = time.Second
 		if b, err := cmd.CombinedOutput(); err != nil {
 			log.Printf("resume: %v %.150s", err, b)
 		}

@@ -6,7 +6,7 @@ mkdir /tmp/inklife-boot-once 2>/dev/null || exit 0
 (
  trap '' HUP
  for i in $(seq 1 60); do
-  if grep -q ' /mnt/onboard vfat rw' /proc/mounts && [ -f "$base/start.sh" ] && qndb -m ndbCurrentView 2>/dev/null | grep -q View; then
+  if grep -q ' /mnt/onboard vfat rw' /proc/mounts && [ -f "$base/start.sh" ] && timeout -s KILL 5 /usr/bin/qndb -m ndbCurrentView 2>/dev/null | grep -q View; then
    cd "$base" || exit 1
    [ ! -f disable-autostart ] || exit 0
    sha256sum -c /etc/inklife-boot.sha256 || exit 1
